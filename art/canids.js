@@ -1,13 +1,11 @@
 import { pawStep } from './gait.js';
+import { hounds } from './hounds.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const sides = [-1, 1];
 const ink = '#2b1b27';
 const milk = '#fff2d9';
-const pip = { coat: '#df9b58', dark: '#82432f', shade: '#bf7541', eye: '#b66934' };
-const ember = { coat: '#ed7937', dark: '#54312d', shade: '#c95129', eye: '#cb7036' };
-const animePip = { coat: '#f7b263', dark: '#9a503e', shade: '#de8246', eye: '#f7973b' };
-const animeEmber = { coat: '#ff8538', dark: '#523139', shade: '#dc502e', eye: '#ffb225' };
+const tan = '#ee995b';
 
 function fill(c, color, width = 0) {
   c.closePath();
@@ -26,24 +24,57 @@ function oval(c, x, y, w, h, color, width) {
 }
 
 // The hip starts the wag. The arc and the tip follow slightly later.
-function tail(c, p, fox, fur, hip, x, z, rest) {
-  const beat = p.time * (fox ? 3.3 : 8.1) + p.travel * sin(p.stride) * .55;
+function tail(c, p, fur, hip, x, z, rest) {
+  const brushy = fur.tail === 'brush' || fur.tail === 'feather';
+  const beat = p.time * fur.wag + p.travel * sin(p.stride) * .55;
   const awake = 1 - max(p.sleep, p.curl);
   const swing = awake * (sin(beat) + .48 * p.travel * sin(p.stride - .95));
   const sweep = 13 + 3 * p.sprint + swing * 1.8;
-  const dx = -x * sweep + z * ((fox ? 3 : 6) * swing - 11 * rest - 4 + 4 * min(0, z)
+  const dx = -x * sweep + z * ((brushy ? 3 : 6) * swing - 11 * rest - 4 + 4 * min(0, z)
     + 4 * (p.turn || 0));
-  const dy = (fox ? -6 : -12) + 4 * p.sprint + 3.7 * swing + 5 * rest + 4 * p.sleep;
+  const dy = (fur.name === 'wolf' ? 1 : brushy ? -6 : -12)
+    + 4 * p.sprint + 3.7 * swing + 5 * rest + 4 * p.sleep;
   const len = hypot(dx, dy);
-  const w = fox ? 5.6 : 2.5;
+  const w = brushy ? (fur.name === 'ember' ? 5.6 : 4.31) : fur.tail === 'whip' ? 1.5 : 2.5;
   c.save();
   c.translate(hip[0] - x * 2.5, hip[1] - .8);
   c.rotate(atan2(dy, dx));
-  c.scale((5 + 14 * Math.tanh(len / 14)) / 16, 1);
-  const bend = dx / max(2, len) * (fox ? 1.1 : 3.3) + 1.1 * awake * sin(beat - 1.15);
+  const span = fur.tail === 'short' ? .62 : fur.tail === 'whip' ? .81 : 1;
+  c.scale(span * (5 + 14 * Math.tanh(len / 14)) / 16, 1);
+  const bend = dx / max(2, len) * (brushy ? 1.1 : 3.3) + 1.1 * awake * sin(beat - 1.15);
   const tip = .88 * bend - 1.65 * awake * sin(beat - 1.85);
+  if (fur.tail === 'curl') {
+    const plume = fur.name === 'spitz';
+    const width = plume ? 6.35 : 3.22;
+    const arch = Math.tanh(dx / 4);
+    c.beginPath();
+    c.moveTo(-1, 0);
+    c.bezierCurveTo(6, 0, 13.5, 4.8 * arch, 13.5, -3 * arch);
+    c.bezierCurveTo(13.5, -10.3 * arch, 5, -10.8 * arch, 7.3, (plume ? -3 : -4.56) * arch);
+    c.lineWidth = width + 1.74;
+    c.stroke();
+    c.lineWidth = width;
+    c.strokeStyle = fur.coat;
+    c.stroke();
+    if (plume) {
+      c.beginPath();
+      c.moveTo(12.9, -3.1 * arch);
+      c.bezierCurveTo(12.6, -8 * arch, 7.28, -7.8 * arch, 7.3, -3 * arch);
+      c.quadraticCurveTo(7.47, -.94 * arch, 10.29, -1.75 * arch);
+      c.lineWidth = 1.12;
+      c.strokeStyle = fur.shade;
+      c.stroke();
+    }
+    c.restore();
+    return;
+  }
   function brush() {
-    if (fox) {
+    if (fur.tail === 'feather') {
+      c.quadraticCurveTo(16.72, bend - w, 18.61, .11);
+      c.lineTo(15.34, 1.35);
+      c.lineTo(16.35, 2.48);
+      c.quadraticCurveTo(12.82, bend + w, 10, bend + w);
+    } else if (brushy) {
       c.bezierCurveTo(13.5, bend - w, 15.7, tip - 1.7, 18.7, -.64);
       c.bezierCurveTo(17.8, 1.45, 14.23, bend + w, 10, bend + w);
     } else {
@@ -68,7 +99,8 @@ function tail(c, p, fox, fur, hip, x, z, rest) {
   c.quadraticCurveTo(9.4, bend + w * .45, 8.54, bend + .8);
   c.lineTo(10.56, bend + .55);
   c.quadraticCurveTo(9.35, bend - w * .49, 10, bend - w);
-  fill(c, milk);
+  fill(c, fur.name === 'wolf' ? fur.dark : fur.name === 'retriever' ? '#ffdf92'
+    : fur.name === 'dachshund' ? fur.shade : milk);
   outline();
   c.lineWidth = .96;
   c.stroke();
@@ -81,7 +113,9 @@ function leg(c, fur, fox, fore, far, root, foot, reach, angle, leading, x, side)
   const dx = foot[0] - root[0], dy = foot[1] - root[1];
   const length = hypot(dx, dy);
   const width = fore ? 2.35 : 3.35;
-  const socks = fox ? fur.dark : far ? '#e7cab2' : milk;
+  const socks = fox ? fur.dark : fur.name === 'dachshund' ? tan
+    : fur.name === 'pug' || fur.name === 'retriever' ? (far ? fur.shade : fur.coat)
+    : far ? '#e7cab2' : milk;
   const fold = max(0, 1 - length / 14);
   const bend = (fore ? -1 : 1) * x * (.98 + 3.6 * fold) * (1 - reach)
     + reach * (side * min(0, dy) * .16 - dx * .17);
@@ -155,6 +189,10 @@ function body(c, hip, chest, fur, sit) {
   c.bezierCurveTo(.42 * d, r + .46, -.48 * d, r - .87 - up, -d, r);
   c.bezierCurveTo(-d - 8.44, r, -d - 8.44, -r, -d, -r);
   fill(c, fur.coat, .94);
+  if (fur.name === 'terrier') {
+    oval(c, -d + 3, -up * 3.08, 3.7, 2.84, fur.dark);
+    oval(c, -d + 7.36, -up * 2, 1.06, 1.33, fur.dark);
+  }
   c.save();
   c.scale(1, up < 0 ? -1 : 1);
   c.globalAlpha = abs(up);
@@ -169,20 +207,20 @@ function body(c, hip, chest, fur, sit) {
   c.restore();
 }
 
-function ear(c, p, s, fox, fur, x, z) {
+function ear(c, p, s, fur, x, z) {
   const flick = max(0, sin(p.time * 2 + s * 1.7)) ** 22;
   const lag = ((1 - p.sprint) * sin(2 * p.stride - .85) + p.sprint * sin(p.stride - .85)) * p.travel;
   c.save();
-  if (fox) {
+  if (fur.ears === 'point' || fur.ears === 'tip') {
     c.translate(s * (3.4 + 2.18 * abs(z)) - x, -4.5);
-    c.scale(s, .955);
+    c.scale(s, fur.name === 'spitz' ? .73 : .955);
     c.rotate(.07 + .14 * flick + p.sleep * .7 + p.purr * .23 - s * x * (.34 * p.sprint + .09 * lag));
     c.beginPath();
     c.moveTo(-4.55, -.38);
     c.quadraticCurveTo(-2.3, -5.5, 1.6, -10.42);
     c.bezierCurveTo(3.1, -12.2, 4.33, -11.1, 4.46, -.4);
     c.quadraticCurveTo(4.6, 3.2, -4.55, -.38);
-    fill(c, fur.dark, .94);
+    fill(c, fur.name === 'spitz' ? fur.coat : fur.dark, .94);
     if (z > -.35) {
       c.globalAlpha = min(1, (z + .35) * 2.5);
       c.beginPath();
@@ -198,16 +236,47 @@ function ear(c, p, s, fox, fur, x, z) {
       c.lineTo(3.12, 1.1);
       fill(c, milk);
     }
+    if (fur.ears === 'tip') {
+      c.beginPath();
+      c.moveTo(.12, -8.58);
+      c.quadraticCurveTo(2.23, -13.4, 4.18, -10.1);
+      c.quadraticCurveTo(6.06 + lag, -6.48, 3.8, -5.68 + flick);
+      c.quadraticCurveTo(2.89, -6.59, .12, -8.58);
+      fill(c, fur.coat, .82);
+    }
+  } else if (fur.ears === 'fold') {
+    c.translate(s * (5.76 + 1.28 * abs(z)) - x * 2.1, -6);
+    c.scale(s, fur.name === 'pug' ? .74 : 1);
+    c.rotate(-.09 + .22 * flick + .23 * lag + s * x * .53 * p.sprint);
+    c.beginPath();
+    c.moveTo(-2, 0);
+    c.quadraticCurveTo(1.58, -5.11, 5.33, -1.4);
+    c.quadraticCurveTo(6.72, .41, 5.66, 4.31);
+    c.quadraticCurveTo(4.91, 7.27, 3.1, 5.16);
+    c.quadraticCurveTo(2.02, 3.4, -2, 0);
+    fill(c, fur.dark, .9);
+    c.beginPath();
+    c.moveTo(-.36, .12);
+    c.quadraticCurveTo(1.53, -2.35, 4.38, -.62);
+    c.quadraticCurveTo(2.13, -1.3, -.36, .12);
+    fill(c, fur.name === 'pug' ? '#916963' : '#e58f4e');
   } else {
     const wrap = sin(PI * min(1, max(0, s * x) / .52));
     c.translate(s * (5.44 + 2.45 * abs(z) + 1.76 * wrap) - 2.34 * x, -5.45);
-    c.scale(s * (.97 - .12 * abs(z)), 1);
+    c.scale(s * (.97 - .12 * abs(z)) * (fur.name === 'retriever' ? 1.22 : 1),
+      fur.name === 'dachshund' ? 1.34 : fur.name === 'retriever' ? .91 : 1);
     c.rotate(-.18 - .17 * flick - .16 * p.purr - .32 * p.drag
       + .21 * lag + s * x * (.79 * p.sprint + .11 * lag) + .16 * p.sleep);
     c.beginPath();
     c.moveTo(-1.31, .5);
     c.bezierCurveTo(-1.31, -3.84, 3.31, -3.95, 4.19, 1);
-    c.bezierCurveTo(5.81, 7.1, 4.6, 12.31, 1.2, 12.31);
+    if (fur.name === 'retriever') {
+      c.bezierCurveTo(5.81, 7.1, 5.26, 9.3, 6.21, 10.52);
+      c.lineTo(4.36, 9.81);
+      c.quadraticCurveTo(4.26, 11.66, 2.9, 12.51);
+      c.lineTo(2.67, 11.24);
+      c.lineTo(1.2, 12.31);
+    } else c.bezierCurveTo(5.81, 7.1, 4.6, 12.31, 1.2, 12.31);
     c.bezierCurveTo(-3.17, 12.18, -2.42, 8.23, -1.31, .5);
     fill(c, fur.dark, .94);
     c.beginPath();
@@ -228,7 +297,17 @@ function eye(c, p, iris, fur, fox, s, yaw) {
   c.translate((8.15 - 1.31 * cos(yaw) ** 2) * cos(angle) + .36 * p.gazeX, -.4 - depth * .36 + .62 * p.gazeY);
   c.scale(sqrt(depth), 1);
   if (iris) oval(c, s * .82, 2.87, 1.49, .73, '#fa8690');
-  if (!fox) oval(c, -.18 * s, -3.28 + p.purr * .6, 1.06, .55, milk);
+  if (!fox && fur.name !== 'pug') {
+    oval(c, -.18 * s, -3.28 + p.purr * .6, 1.06, .55, fur.name === 'dachshund' ? tan : milk);
+  }
+  if (fur.name === 'pug') {
+    c.scale(1.23, 1.23);
+    oval(c, 0, 0, 2.22, 2.37, fur.dark);
+    if (height > .25) oval(c, 0, 0, 1.95, 2.03 * height, milk);
+  }
+  if (!iris && height > .25 && (fur.name === 'collie' || fur.name === 'wolf' || fur.name === 'dachshund')) {
+    oval(c, 0, 0, 1.97, 2.19 * height, fur.eye);
+  }
   if (p.dizzy > .35 && p.dizzy < 1.85) {
     c.beginPath();
     c.moveTo(-1.25, -1.25);
@@ -261,24 +340,28 @@ function eye(c, p, iris, fur, fox, s, yaw) {
   c.restore();
 }
 
-function muzzle(c, p, fox, x, z) {
+function muzzle(c, p, fur, x, z) {
   if (z < -.51) return;
   const show = min(1, 2 * (z + .51));
   const speak = p.action === 'speak' ? .67 + .33 * sin(4 * PI * p.time) : 0;
   const pant = max(speak, p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
   c.save();
-  c.translate(x * (7.05 + 2.31 * x * x), 3.57 + .86 * p.gazeY);
+  const pug = fur.name === 'pug', fox = fur.name === 'ember';
+  const long = fur.name === 'dachshund' || fur.name === 'wolf';
+  const color = pug ? fur.dark : fur.name === 'dachshund' ? tan
+    : fur.name === 'retriever' ? '#ffe197' : milk;
+  c.translate(x * (pug ? 6.4 : 7.05 + 2.31 * x * x + (long ? 1.22 : 0)), 3.57 + .86 * p.gazeY);
   c.scale(show * (1 - .11 * x * x), show * (1 - .13 * x * x));
   const w = fox ? 4.05 : 5.04;
   const rim = .89 * max(0, 2.12 * x * x - 1.12);
-  oval(c, 0, 0, w, 3.13, milk, rim);
-  oval(c, -2 * x, -.22 * rim, w, 3.13, milk);
+  oval(c, 0, 0, w, pug ? 3.93 : 3.13, color, rim);
+  oval(c, -2 * x, -.22 * rim, w, 3.13, color);
   c.translate(x * (fox ? 2.45 : 2.61), -.21 * x * x);
-  if (pant > .05 && (!fox || speak)) {
+  if ((pant > .05 || (pug && p.sleep < .98)) && (!fox || speak)) {
     c.save();
     c.translate(0, .64);
     c.rotate(.12 * sin(12 * p.time) - .2 * x);
-    c.scale(1, pant);
+    c.scale(1, max(pant, pug ? .7 * (1 - p.sleep) : .01));
     c.beginPath();
     c.moveTo(-1.23, 0);
     c.bezierCurveTo(-1.6, 4.13, 1.6, 4.13, 1.23, 0);
@@ -292,6 +375,7 @@ function muzzle(c, p, fox, x, z) {
   c.quadraticCurveTo(-.96, 1.68, 0, .49);
   c.quadraticCurveTo(.96, 1.68, 1.88, .63);
   c.lineWidth = .63;
+  if (pug) c.strokeStyle = '#f3a580';
   c.stroke();
   c.beginPath();
   c.moveTo(-1.54, -1.14);
@@ -302,19 +386,92 @@ function muzzle(c, p, fox, x, z) {
   c.restore();
 }
 
+// Paint in the cranium's clip so markings disappear around the far cheek.
+function markings(c, fur, x, z) {
+  if (z < -.48) return;
+  c.save();
+  c.clip();
+  c.globalAlpha = min(1, (z + .48) * 2.42);
+  if (fur.name === 'wolf' || fur.name === 'ember') {
+    c.beginPath();
+    c.moveTo(-12, 0);
+    c.quadraticCurveTo(-5, 1, x * 6.6, 3.63);
+    c.quadraticCurveTo(5, 1, 12, 0);
+    c.lineTo(12, 10);
+    c.lineTo(-12, 10);
+    fill(c, milk);
+  }
+  if (fur.name === 'wolf') {
+    c.translate(x * 6.48, 0);
+    c.scale(1 - .37 * x * x, 1);
+    for (const s of sides) {
+      c.beginPath();
+      c.moveTo(.58 * s, 4.4);
+      c.bezierCurveTo(2.68 * s, .82, 3.22 * s, -5.32, 9.72 * s, -6.41);
+      c.quadraticCurveTo(7.52 * s, -2, 11.84 * s, 4.48);
+      fill(c, milk);
+    }
+    c.beginPath();
+    c.moveTo(-6.91, -9.63);
+    c.quadraticCurveTo(-1.62, -6.38, 0, -2.18);
+    c.quadraticCurveTo(1.62, -6.38, 6.91, -9.63);
+    fill(c, fur.dark);
+  } else if (fur.name === 'terrier') {
+    oval(c, 4.86 * x - 5.68 * z, -3.34, 4.48, 6.71, fur.dark);
+    oval(c, 4.86 * x + 7.88 * z, -6.77, 3.14, 3.66, fur.dark);
+  } else if (fur.name === 'collie') {
+    c.translate(7 * x, 0);
+    c.scale(1 - .46 * x * x, 1);
+    c.beginPath();
+    c.moveTo(-2.87, -10);
+    c.bezierCurveTo(-3.54, -4.9, .76, -1.92, -2.18, .15);
+    c.quadraticCurveTo(-4.52, 2.67, -10.46, 2.98);
+    c.quadraticCurveTo(-6.84, 4.2, -6.62, 9.35);
+    c.lineTo(10.57, 9.19);
+    c.quadraticCurveTo(6.34, 4.74, 11.44, 2);
+    c.quadraticCurveTo(1.27, 2.5, 1.09, -.72);
+    c.quadraticCurveTo(.96, -6.78, 2.25, -10);
+    fill(c, '#fff9ed');
+  } else if (fur.name === 'pug') {
+    c.translate(5.2 * x, -4.2);
+    c.scale(1 - .48 * x * x, 1);
+    c.strokeStyle = fur.shade;
+    c.lineWidth = .84;
+    c.beginPath();
+    c.moveTo(-4.8, -.85);
+    c.quadraticCurveTo(-2.82, -1.87, 0, 1.23);
+    c.quadraticCurveTo(2.82, -1.87, 4.8, -.85);
+    c.moveTo(-2.41, -2.32);
+    c.quadraticCurveTo(0, -.72, 2.41, -2.32);
+    c.stroke();
+  } else if ((fur.name === 'ember' || fur.name === 'pip') && z > .19) {
+    c.translate(x * 5.68, -5.49);
+    c.scale((z - .19) / .81, 1);
+    const fox = fur.name === 'ember';
+    c.beginPath();
+    c.moveTo(0, -2.58);
+    c.lineTo(fox ? 1.53 : 1.03, 0);
+    c.lineTo(0, fox ? 2.42 : 4.2);
+    c.lineTo(fox ? -1.53 : -1.03, 0);
+    fill(c, milk);
+  }
+  c.restore();
+}
+
 function face(c, p, fox, fur, iris, head, yaw, nod) {
   const x = cos(yaw), z = sin(yaw);
   c.save();
   c.translate(...head);
   c.rotate(nod);
-  const scale = (iris ? 1.07 : 1) * (1 - .09 * x * x * (1 - p.sit));
-  c.scale(scale, scale);
+  const scale = fur.head * (iris ? 1.07 : 1) * (1 - .09 * x * x * (1 - p.sit));
+  c.scale(scale, scale * (fur.name === 'pug' ? .92 : 1));
   c.anchor?.('head', 0, 0, 9.8);
-  for (const s of sides) if (fox || s * x > .22) ear(c, p, s, fox, fur, x, z);
+  const upright = fur.ears === 'point' || fur.ears === 'tip';
+  for (const s of sides) if (upright || s * x > .22) ear(c, p, s, fur, x, z);
   c.beginPath();
   c.moveTo(-9.32, .04);
   c.bezierCurveTo(-9.1, -12.68, 9.1, -12.68, 9.32, .04);
-  if (fox) {
+  if (upright) {
     c.lineTo(11.37, -.68);
     c.quadraticCurveTo(11.47, 1.56, 9.53, 2.86);
     c.lineTo(10.75, 3.12);
@@ -326,48 +483,23 @@ function face(c, p, fox, fur, iris, head, yaw, nod) {
   }
   fill(c, fur.coat, .97);
 
-  // The cheek mask and forehead mark follow the front hemisphere.
-  if (z > -.48) {
-    c.save();
-    c.globalAlpha = min(1, (z + .48) * 2.42);
-    if (fox) {
-      c.beginPath();
-      c.moveTo(-9.99, 3.45);
-      c.lineTo(-8.38, 3.14);
-      c.lineTo(-10.38, 1.13);
-      c.quadraticCurveTo(-6.51, 1.65, x * 6.6, 3.63);
-      c.quadraticCurveTo(6.51, 1.75, 10.38, 1.13);
-      c.lineTo(8.38, 3.14);
-      c.lineTo(9.99, 3.45);
-      c.bezierCurveTo(6.3, 9.92, -6.3, 9.92, -9.99, 3.45);
-      fill(c, milk);
-    }
-    if (z > .19) {
-      c.translate(x * 5.68, -5.49);
-      c.scale((z - .19) / .81, 1);
-      c.beginPath();
-      c.moveTo(0, -2.58);
-      c.lineTo(fox ? 1.53 : 1.03, 0);
-      c.lineTo(0, fox ? 2.42 : 4.2);
-      c.lineTo(fox ? -1.53 : -1.03, 0);
-      fill(c, milk);
-    }
-    c.restore();
-  }
-  muzzle(c, p, fox, x, z);
+  markings(c, fur, x, z);
+  muzzle(c, p, fur, x, z);
   for (const s of sides) eye(c, p, iris, fur, fox, s, yaw);
-  if (!fox) for (const s of sides) {
-    if (s * x <= .22) ear(c, p, s, false, fur, x, z);
+  if (!upright) for (const s of sides) {
+    if (s * x <= .22) ear(c, p, s, fur, x, z);
   }
   c.restore();
 }
 
-function collar(c, p, fox, iris, neck, x, z, sway) {
+function collar(c, fur, iris, neck, x, z, sway) {
+  const fox = fur.name === 'ember' || fur.name === 'wolf';
   if (fox && !iris) return;
   c.save();
   c.translate(...neck);
   c.rotate(.14 * x - .06 * sway);
-  const fabric = fox ? '#22b8ab' : iris ? '#c53f5b' : '#a82b36';
+  const fabric = fox ? '#22b8ab' : fur.name === 'spitz' || fur.name === 'retriever' ? '#2473c5'
+    : fur.name === 'collie' || fur.name === 'dachshund' ? '#319679' : iris ? '#c53f5b' : '#a82b36';
   oval(c, 0, 0, 6.46, 2.53, fabric, .81);
   if (z > -.35) {
     c.translate(4.7 * x, 2.36);
@@ -424,9 +556,11 @@ function swat(p, foot, root, side, weight, aimX, aimY, show) {
 
 export function drawCanid(c, p, eyes, pet) {
   const fox = pet === 'ember';
-  const fur = fox ? (eyes ? animeEmber : ember) : (eyes ? animePip : pip);
-  const { time, stride, travel, sprint, sleep, curl, drag, paw, lift = 0, climb = 0,
+  const fur = hounds[pet][eyes ? 'anime' : 'original'];
+  const { time, travel, sprint, sleep, curl, drag, paw, lift = 0, climb = 0,
     turn = 0, push = 0, jump = 0, strideDistance = 24 + sprint * 24 } = p;
+  const quick = pet === 'dachshund' || pet === 'pug' || pet === 'terrier';
+  const stride = p.stride * (quick ? 2 : 1);
   const x = cos(p.facing), z = sin(p.facing);
   const show = p.action === 'wave' || p.action === 'dance' || p.action === 'groom'
     || p.action === 'build' || p.action === 'jump' || p.action === 'pounce' || climb > 0;
@@ -440,21 +574,24 @@ export function drawCanid(c, p, eyes, pet) {
   const run = travel * (1 - gather);
   const swing = run * sin(stride), bound = sprint * run;
   const spring = run * (.5 - .5 * cos(2 * stride - .63));
-  const bounce = spring * (1.05 + sprint * (fox ? 2.3 : 1.62))
+  const bounce = spring * (1.05 + sprint * (fox || pet === 'collie' ? 2.3 : 1.62))
+    * (quick ? .66 : 1)
     + (p.side ? 0 : 1.1 * paw) + .76 * lift;
   const breath = sin(time * (fox ? 2.41 : 2.8)) * (.47 - .23 * run);
-  const spine = 1 - .59 * sit - .67 * curl - .28 * sleep;
-  const length = spine + bound * (.18 * cos(stride + .52));
+  const spine = (1 - .59 * sit - .67 * curl - .28 * sleep) * fur.length;
+  const length = spine + bound * ((quick ? .08 : .18) * cos(stride + .52));
+  const height = fur.height * (1 - gather) * (1 - .42 * sit);
   // The spine flexes around the fixed foot tracks. Only the torso bobs.
   const project = (along, across, up) => [
     along * x - across * z,
     .22 * (along * z + across * x) - up - bounce,
   ];
-  const hip = project(-6.51 * length, -.65 * swing - 1.3 * turn, 11.87 + 1.45 * bound * cos(stride)
+  const hip = project(-6.51 * length, -.65 * swing - 1.3 * turn, 11.87 + height + 1.45 * bound * cos(stride)
     - 4.69 * sit - 5.35 * gather + 1.73 * bow - push);
-  const chest = project(5.8 * length + push, .64 * swing + turn, 12.9 + breath
+  const chest = project(5.8 * length + push, .64 * swing + turn, 12.9 + height + breath
     - 5.13 * gather - 4.4 * bow + 1.27 * sit - 1.07 * bound * cos(stride));
-  const head = project(10.98 * length + 1.8 * bow + push, .76 * swing + turn, 23.6 + breath
+  const head = project(6.2 * length + 4.78 * spine / fur.length + 1.8 * bow + push,
+    .76 * swing + turn, 23.6 + height + breath
     - 1.85 * sprint - 13.9 * gather - 9.15 * bow + .94 * sit + .58 * paw + .25 * climb);
   // As the shoulder follows the paw, the muzzle dips and the hind feet brace.
   const lean = attack * (2.42 * aimX + .73 * p.side);
@@ -464,7 +601,7 @@ export function drawCanid(c, p, eyes, pet) {
   head[1] += attack * (1.86 + 1.36 * aimY) + x * x * (1 - sit) * (1 - gather) * 2.24;
   hip[0] -= sleep * z * 5.45;
   // Cushion the top of a leap so the raised ears can still tumble freely.
-  if (fox && head[1] < -25) head[1] = -25 - 1.22 * Math.tanh((-head[1] - 25) / 1.22);
+  if (head[1] < -25) head[1] = -25 - 1.22 * Math.tanh((-head[1] - 25) / 1.22);
   const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + .54 * sit * x
     + .18 * turn + .18 * sleep;
   const nod = p.tilt + .06 * swing + x * (.06 * sprint + .19 * bow + .09 * drag + .085 * push)
@@ -480,9 +617,9 @@ export function drawCanid(c, p, eyes, pet) {
         const order = active > .05 ? 2 : far ? 0 : 1;
         if (order !== layer) continue;
         // Diagonal support at a trot gives way to closely staggered pairs.
-        const phase = stride + (s > 0 ? 0 : PI - sprint * 2.39)
-          + (fore ? 0 : PI + .16 - .37 * sprint);
-        const step = pawStep(phase, strideDistance, .51 - .24 * sprint);
+        const phase = stride + (s > 0 ? 0 : PI - sprint * (quick ? 1.5 : 2.39))
+          + (fore ? 0 : PI + .16 - .37 * sprint + .09 * fur.height);
+        const step = pawStep(phase, strideDistance / (quick ? 2 : 1), .51 - .24 * sprint);
         const spread = s * (3.64 + sit * (fore ? .15 : 2.92) + .67 * step.lift * run);
         const along = (fore ? 6.78 : -6.31) * spine + (fore ? 6.32 * bow : -.91 * bow)
           + (fore ? 1 : -1) * (1.56 * drag + 2.28 * lift - 3.2 * jump);
@@ -490,7 +627,7 @@ export function drawCanid(c, p, eyes, pet) {
         const foot = [
           (along + reach) * x - spread * z,
           .24 * (along * z + spread * x) + .62 * reach * z - 2.57
-            - step.lift * run * (3.48 + 1.17 * sprint) - 4.18 * curl - 3.8 * jump
+            - step.lift * run * (3.48 + 1.17 * sprint + .42 * fur.height) - 4.18 * curl - 3.8 * jump
             - 1.26 * lift - (fore ? climb * 4 : 0),
         ];
         if (sleep) foot[0] += z * sleep * (fore ? 5.8 : -5.4);
@@ -509,28 +646,39 @@ export function drawCanid(c, p, eyes, pet) {
   c.strokeStyle = ink;
   c.lineCap = c.lineJoin = 'round';
   c.scale(1 - .065 * curl, 1 - .065 * curl);
-  tail(c, p, fox, fur, hip, x, z, sit + gather);
+  tail(c, p, fur, hip, x, z, sit + gather);
   paws(0);
   body(c, hip, chest, fur, sit);
-  if (z > -.5) {
+  if (z > -.5 && pet !== 'pug') {
     c.save();
     c.translate(chest[0] + 2.36 * x, chest[1]);
     c.scale(min(1, 2 * (z + .5)), 1);
     c.beginPath();
-    c.moveTo(-4.88, -2.67);
-    c.quadraticCurveTo(-4.91, 3.71, -.7 * x, 5.68);
-    c.quadraticCurveTo(4.91, 3.71, 4.88, -2.67);
-    fill(c, milk);
+    if (pet === 'collie' || pet === 'wolf' || pet === 'retriever' || pet === 'spitz') {
+      c.moveTo(-6.21, -3);
+      c.quadraticCurveTo(-6.89, 1.52, -4.94, 4.41);
+      c.lineTo(-4.13, 2.8);
+      c.quadraticCurveTo(-3.18, 5.58, -.7 * x, 6.11);
+      c.quadraticCurveTo(3.08, 5.58, 4.13, 2.8);
+      c.lineTo(4.94, 4.41);
+      c.quadraticCurveTo(6.89, 1.52, 6.21, -3);
+    } else {
+      c.moveTo(-4.88, -2.67);
+      c.quadraticCurveTo(-4.91, 3.71, -.7 * x, 5.68);
+      c.quadraticCurveTo(4.91, 3.71, 4.88, -2.67);
+    }
+    fill(c, pet === 'dachshund' ? tan : pet === 'retriever' ? '#ffe197' : milk,
+      pet === 'wolf' || pet === 'collie' || pet === 'spitz' || pet === 'retriever' ? .76 : 0);
     c.restore();
   }
   paws(1);
   const neck = [chest[0] + .53 * (head[0] - chest[0]), chest[1] - 1.2 - sit];
-  collar(c, p, fox, eyes, neck, x, z, swing);
+  collar(c, fur, eyes, neck, x, z, swing);
   face(c, p, fox, fur, eyes, head, yaw, nod);
   if (z < -.31) {
     c.save();
     c.globalAlpha = min(1, (-z - .31) * 2.8);
-    tail(c, p, fox, fur, hip, x, z, sit + gather);
+    tail(c, p, fur, hip, x, z, sit + gather);
     c.restore();
   }
   if (paw > .05 || drag > .05) paws(2);
