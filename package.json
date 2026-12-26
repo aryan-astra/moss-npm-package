@@ -1,7 +1,12 @@
 {
-  "name": "@aryan-astra/moss-pet",
+  "name": "getmoss",
   "version": "0.5.0",
-  "description": "40 animated vector pets with grounded movement, two art styles, a throwable yarn ball and optional voices.",
+  "description": "Add a cursor pet to any website. Choose from 40 animated companions, customize their features, and play with a ball of yarn.",
+  "publishConfig": {
+    "access": "public"
+  },
+  "funding": "https://buymeacoffee.com/ryanlovescaffeine",
+  "bugs": "https://github.com/aryan-astra/moss-npm-package/issues",
   "type": "module",
   "main": "./moss-pet.js",
   "types": "./moss-pet.d.ts",

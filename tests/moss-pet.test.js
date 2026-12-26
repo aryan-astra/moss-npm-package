@@ -4,7 +4,7 @@ import { createMotion } from '../art/motion.js';
 import { test } from 'node:test';
 
 test('server-side import exposes the pet controls without a DOM', async () => {
-  const { MossPet } = await import('@aryan-astra/moss-pet');
+  const { MossPet } = await import('getmoss');
   for (const method of ['play', 'follow', 'pause', 'resume', 'home', 'toss']) {
     assert.equal(typeof MossPet.prototype[method], 'function', method);
   }
@@ -16,7 +16,7 @@ test('server-side import exposes the pet controls without a DOM', async () => {
 });
 
 test('the public catalog groups each registered artist once', async () => {
-  const api = await import('@aryan-astra/moss-pet');
+  const api = await import('getmoss');
   assert.equal(api.petNames, petNames);
   assert.equal(api.petLabels, petLabels);
   assert.ok(Object.isFrozen(api.petGroups));

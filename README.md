@@ -1,6 +1,6 @@
 # Moss for the web
 
-[Play with all 40 pets](https://getmoss.pages.dev/)
+[Play with all 40 pets](https://getmoss.pages.dev/) · [★ Star Moss](https://github.com/aryan-astra/Moss) · [Donate](https://buymeacoffee.com/ryanlovescaffeine)
 
 Add a pet to your page or give it a playground of its own. Every companion is drawn live on canvas in `original` or `anime` style. Try Midnight’s walk, Clover’s paired hops and Inky’s rippling arms. Pets watch your pointer, lean into turns, reach for clicks and roll when you scroll. In v0.5.0 each planted paw remembers where it landed as the pet turns or brakes.
 
@@ -19,20 +19,20 @@ With `yarn`, drag and flick the ball or tap it to toss. It bounces off edges, tr
 
 Sound is off by default. Add `sound` for quacks, purrs, trills, taps and rolls. Browsers may block playback until the visitor interacts with the page.
 
-## Install from GitHub
+## Install with npm
 
-Install the GitHub tarball directly. This works without a public npm registry release.
+The package is called `getmoss`. Install this exact release directly from the Moss website.
 
 ```sh
-npm install --allow-remote=root https://codeload.github.com/aryan-astra/moss-npm-package/tar.gz/refs/heads/main
+npm install --allow-remote=root https://getmoss.pages.dev/v0.5.0/getmoss-0.5.0.tgz
 ```
 
-The command uses npm 12's per-command opt-in for a direct tarball dependency. On earlier versions omit `--allow-remote=root`. For repeatable deployments use your lockfile or replace `refs/heads/main` in the install URL with a commit ID.
+The command uses npm 12's per-command opt-in for a direct tarball dependency. On earlier versions omit `--allow-remote=root`.
 
 For a bundled app, replace the hosted script with this import in your browser entry point. Load only one version per document.
 
 ```js
-import '@aryan-astra/moss-pet';
+import 'getmoss';
 ```
 
 ### Bundling and self-hosting
@@ -61,11 +61,31 @@ import '@aryan-astra/moss-pet';
 </script>
 ```
 
+## Customize a pet
+
+Use the [live editor](https://getmoss.pages.dev/) to try a combination and copy its embed. The pet keeps walking as you change its colors and features.
+
+```html
+<moss-pet pet="midnight" coat-color="#292335" eye-color="#9befcb"
+  ear-color="#ffb6bd" eye-size="1.12" ear-size="0.9"></moss-pet>
+```
+
+The `look` property replaces all five settings together. Spread the current look to change only one feature. On birds and other pets without external ears, ear settings style a crest, gills or another detail.
+
+```js
+const pet = document.querySelector('moss-pet');
+pet.look = { ...pet.look, eyeColor: '#ffb632', eyeSize: 1.16 };
+// Restore the artist's palette and proportions.
+pet.look = null;
+```
+
 ## Attributes
 
 | Attribute | Default | Accepted values |
 | --- | --- | --- |
-| `pet` | `snorlax` | A name from the list below |
+| `pet` | `midnight` | A name from the list below |
+| `coat-color`, `eye-color`, `ear-color` | Pet palette | Six-digit hex color, including the `#` |
+| `eye-size`, `ear-size` | `1` | 0.75–1.25 |
 | `variant` | `original` | `original`, `anime` |
 | `mode` | `page` | `page` follows inside the viewport. `local` uses the positioned parent. |
 | `size` | `80` | 32–220, approximate CSS pixels, limited by available space |
@@ -88,7 +108,7 @@ import '@aryan-astra/moss-pet';
 The package exports a typed catalog for building pickers. For example, `petLabels.collie` gives “Border Collie”.
 
 ```js
-import { petNames, petLabels, petGroups } from '@aryan-astra/moss-pet';
+import { petNames, petLabels, petGroups } from 'getmoss';
 const cats = petGroups.cats.map(id => ({ id, name: petLabels[id] }));
 ```
 
