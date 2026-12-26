@@ -27,7 +27,7 @@ export function drawCat(c, p, iris) {
   // A waking stretch starts as the cat unfolds. Adding the full bow while
   // curled would lower the head through the ground on the first few frames.
   const bow = max(stretch, drag) * (1 - gather);
-  const bounce = max(0, sin(stride)) * sprint * 3 + (side === 0 ? 4 * paw : 0);
+  const bounce = max(0, sin(stride)) * sprint * 3 + (side === 0 ? 1.6 * paw : 0);
   const strideLength = 1 + .17 * sprint * sin(stride) - .62 * sit - .7 * curl;
   const joint = (length, across, up) => [
     length * forward - across * depth,
@@ -64,26 +64,49 @@ export function drawCat(c, p, iris) {
     }
   }
 
-  function legs(near) {
+  function legs(near, reaching = false) {
     for (const fore of sides) {
       const front = fore > 0;
       const base = front ? chest : hip;
       const legSide = (forward > 0 ? 1 : -1) * (near ? 1 : -1);
+      const hand = -legSide;
+      const wave = front ? max(drag, !side || hand === side ? paw : 0) : 0;
+      if ((wave > .01) !== reaching) continue;
       const footfall = stride + (near ? 0 : PI - sprint * 2.7) + (front ? PI * .88 : 0);
       const step = travel * (1 - gather) * (4.6 + 3.4 * sprint);
       const reach = front ? bow * 7 : 0;
-      const wave = front && (side === 0 || legSide === -side) ? paw : 0;
-      const across = legSide * (3.05 + (side === 0 ? 6 : 3) * wave);
+      const across = legSide * 3.05;
       const foot = joint(
-        fore * 6.2 * strideLength + cos(footfall) * step + reach + 5 * wave,
+        fore * 6.2 * strideLength + cos(footfall) * step + reach,
         across,
-        2.25 + max(0, sin(footfall)) * step * .53 + 10 * wave + 4 * curl,
+        2.25 + max(0, sin(footfall)) * step * .53 + 4 * curl,
       );
-      const elbow = joint(fore * 4.5 * strideLength + reach / 2, across * .9, 6.7 + wave * 4);
+      const elbow = joint(fore * 4.5 * strideLength + reach / 2, across * .9, 6.7);
+      if (reaching) {
+        // Wind up outside the silhouette, even in profile. The pointer
+        // stays relative to the spin centre while the shoulder moves.
+        const hit = Math.min(wave, max(drag, p.attack || 0));
+        const aimed = p.aimX || p.aimY || (p.attack && p.aimX === 0 && p.aimY === 0);
+        const grip = !side || drag > .01;
+        const reach = aimed && grip ? Math.min(1, 16 / Math.hypot(p.aimX, p.aimY)) : 1;
+        const x = aimed ? p.aimX * reach + (grip ? hand * 2.65 : 0) : hand * 12.8 + 3 * forward;
+        const y = aimed ? p.aimY * reach - 18 : -9 + 6 * drag;
+        const high = hand * 13 + 1.8 * forward;
+        foot[0] += (high - foot[0]) * wave + (x - high) * hit;
+        foot[1] += (-15 - foot[1]) * wave + (y + 15) * hit;
+        const bend = grip ? 3.7 : 8;
+        elbow[0] += ((base[0] + foot[0]) / 2 + hand * bend - elbow[0]) * wave;
+        elbow[1] += ((base[1] + foot[1]) / 2 + 2 + drag - elbow[1]) * wave;
+      }
       bone(c, base, elbow, front ? 3.05 : 3.6);
       bone(c, elbow, foot, 2.22 + .28 * sit);
       round(c, foot, 2.55);
-      if (front && legSide === -(side || 1)) c.anchor?.('paw', foot[0], foot[1], 0);
+      if (reaching) {
+        c.fillStyle = iris ? '#f78bab' : gold;
+        round(c, foot, 1.08 * wave);
+        c.fillStyle = fur;
+      }
+      if (front && hand === (side || 1)) c.anchor?.('paw', foot[0], foot[1], 0);
     }
   }
 
@@ -189,6 +212,10 @@ export function drawCat(c, p, iris) {
   legs(true);
   if (depth >= 0) face();
   if (depth <= -.4) tail();
+  if (paw > .01 || drag > .01) {
+    legs(false, true);
+    legs(true, true);
+  }
   c.restore();
 }
 

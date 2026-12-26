@@ -51,21 +51,45 @@ function feet(c, p, x, z, bob) {
 }
 
 // The tip of the wing is the pivot for the little toy sword.
-function wing(c, p, x, z, s, draw) {
+function wing(c, p, x, z, s, aim) {
   const flap = sin(p.stride * 2 - .8) * p.travel;
-  const spread = max(p.stretch, p.drag, p.side ? 0 : p.paw);
+  const hand = z < 0 ? -s : s;
+  const lead = hand === (p.side || 1);
+  const draw = lead && p.side ? p.paw * (1 - p.drag) : 0;
+  const open = max(p.drag, p.side ? 0 : p.paw);
+  const lift = max(draw, open);
   const sweep = x * (1.08 + .33 * flap + .23 * p.sprint) - z * s * (.42 + .68 * p.travel + .51 * flap);
   const shoulder = 6.55 * z * s + 1.4 * x;
-  const raised = sweep + (-s * 2.15 - sweep) * spread;
-  const angle = raised + (-p.side * 1.82 - raised) * draw;
+  const raised = sweep + (-s * 2.15 - sweep) * p.stretch;
+  const angle = raised + (-hand * (draw ? 1.82 : 2.15 - 1.26 * p.drag) - raised) * lift;
+  const hit = aim ? min(lift, max(p.drag, p.attack || 0)) : 0;
+  // The bare wings have less reach than the sword. Bring both shoulders
+  // forward together so the far wing doesn't stretch across the whole bird.
+  const grip = hit && open > .01 ? hit : 0;
+  const reach = grip ? min(1, 14 / Math.hypot(...aim)) : 1;
+  const dx = aim ? aim[0] * reach : 0, dy = aim ? aim[1] * reach : 0;
+  const sx = shoulder + (hand * 8.4 - shoulder) * lift + grip * (.32 * dx - hand * 4);
+  const sy = (-3 - 1.8 * s * x) * (1 - lift) + grip * dy * .32 - 2.3 * p.drag;
+  const tx = dx - sx, ty = dy - sy;
+  let wx = -8.6 * sin(angle), wy = 8.6 * cos(angle);
   c.save();
-  c.translate(shoulder + (p.side * 8.4 - shoulder) * draw, -3 - 1.8 * s * x + draw * 3.25);
+  c.translate(sx, sy);
   if (draw > .01) {
+    // Rotate the sword about its guard so the tip meets the pointer
+    // even on a cross-body swing.
+    const swing = 1.49 - 1.19 * draw;
+    let tipX = wx + hand * 15.6 * draw * sin(swing);
+    let tipY = wy - 15.6 * draw * cos(swing);
+    tipX += (tx - tipX) * hit;
+    tipY += (ty - tipY) * hit;
+    wx += (.42 * tx + 3.6 * hand - wx) * hit;
+    wy += (.42 * ty + 3.5 - wy) * hit;
     c.save();
-    c.translate(-8.6 * sin(angle), 8.6 * cos(angle));
-    c.scale(p.side, 1);
-    c.rotate(1.49 - 1.19 * draw);
-    c.scale(1, draw);
+    c.translate(wx, wy);
+    c.scale(hand, 1);
+    c.rotate(Math.atan2(hand * (tipX - wx), wy - tipY));
+    c.scale(1, Math.hypot(tipX - wx, tipY - wy) / 15.6);
+    c.anchor?.('paw', 0, -15.6, 0);
     c.beginPath();
     c.moveTo(-1.8, -2);
     c.lineTo(-1.8, -11);
@@ -81,9 +105,13 @@ function wing(c, p, x, z, s, draw) {
     c.roundRect(-3, -3.6, 6, 2.1, .65);
     paint(c, "#ffcc42", .8);
     c.restore();
+  } else {
+    wx += (tx + hand * 3.3 - wx) * hit;
+    wy += (ty + hand * dx * .23 - wy) * hit;
+    if (lead) c.anchor?.('paw', wx, wy, 0);
   }
-  c.rotate(angle);
-  if (s === (p.side || 1) || draw > .01) c.anchor?.('paw', 0, 8.5, 0);
+  c.rotate(Math.atan2(-wx, wy));
+  c.scale(1, Math.hypot(wx, wy) / 8.6);
   c.beginPath();
   c.moveTo(-3.1, .1);
   c.bezierCurveTo(-3.1, -4.3, 3.3, -4.1, 3.45, .1);
@@ -260,28 +288,39 @@ export function drawDuck(c, p, iris) {
   const sway = sin(stride) * travel;
   const bob = (1 - cos(stride * 2)) * travel * (.8 + .52 * sprint);
   const breath = sin(time * 2.8) * .35;
-  const arm = abs(x) > .42 ? -Math.sign(x) : p.side * Math.sign(z);
+  const bodyX = sway * z * 1.25, bodyY = -15.3 - bob + breath + 6.05 * sleep + 2.4 * p.drag;
+  const lean = .11 * sway * z + .05 * x * sprint + .14 * p.drag * x;
+  // Convert the cursor from the shared spin centre to the bobbing body.
+  const dx = p.aimX - bodyX, dy = p.aimY - 18 - bodyY;
+  const aimed = p.aimX || p.aimY || (p.attack && p.aimX === 0 && p.aimY === 0);
+  const aim = aimed ? [dx * cos(lean) + dy * sin(lean), dy * cos(lean) - dx * sin(lean)] : null;
+  const active = s => p.drag > .01 || (paw > .01 && (!p.side || s === (z < 0 ? -p.side : p.side)));
 
   c.save();
   c.strokeStyle = ink;
   c.lineCap = "round";
   c.lineJoin = "round";
   feet(c, p, x, z, bob);
-  c.translate(sway * z * 1.25, -15.3 - bob + breath + 6.05 * sleep);
-  c.rotate(.11 * sway * z + .05 * x * sprint);
+  c.translate(bodyX, bodyY);
+  c.rotate(lean);
   for (const s of sides) {
-    if (s * x > .42) wing(c, p, x, z, s, 0);
+    if (s * x > .42 && !active(s)) wing(c, p, x, z, s, aim);
   }
   body(c, x, z, sway * .82);
   for (const s of sides) {
-    if (s * x <= .42) wing(c, p, x, z, s, s === arm && p.side ? paw : 0);
+    if (s * x <= .42 && !active(s)) wing(c, p, x, z, s, aim);
   }
 
+  c.save();
   const yaw = facing + .24 * (gazeY * x - gazeX * z);
   c.translate((4.2 + sprint + 2.15 * sleep) * x + gazeX * .76, -10.8 + breath + 5.45 * sleep - p.stretch + .49 * gazeY);
   c.rotate(p.tilt + .12 * x * sprint + .52 * x * sleep + .07 * sway);
   c.anchor?.('head', 0, 0, 8.3);
   if (iris) c.scale(1.09, 1.09);
   head(c, p, cos(yaw), sin(yaw), .17 * sway - .29 * sprint * x, iris);
+  c.restore();
+  for (const s of sides) {
+    if (active(s)) wing(c, p, x, z, s, aim);
+  }
   c.restore();
 }
