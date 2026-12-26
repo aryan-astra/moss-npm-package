@@ -59,3 +59,46 @@ test('anime irises use the requested colour while a default look remains unchang
   const custom = stops({ eyeColor: '#00CaFe' });
   assert.ok(custom.some(([t, hex]) => t === .68 && hex === '#00cafe'));
 });
+
+test('the look property reflects five attributes even before the element is connected', async () => {
+  const native = globalThis.HTMLElement;
+  // Only the attribute plumbing is needed here. No layout or animation loop.
+  globalThis.HTMLElement = class {
+    ownerDocument = { createElement: () => ({ setAttribute() {} }) };
+    attrs = new Map();
+    attachShadow() { return { append() {} }; }
+    setAttribute(name, value) {
+      const before = this.attrs.get(name);
+      this.attrs.set(name, String(value));
+      this.attributeChangedCallback(name, before, String(value));
+    }
+    removeAttribute(name) {
+      const before = this.attrs.get(name);
+      if (this.attrs.delete(name)) this.attributeChangedCallback(name, before, null);
+    }
+  };
+  try {
+    const api = await import('../moss-pet.js?look');
+    assert.equal(api.normalizeLook, normalizeLook);
+    const pet = new api.MossPet();
+    const options = { coatColor: '#1a2b3c', eyeColor: '#44bb00', earColor: '#34daeb', eyeSize: 1.2, earSize: .8 };
+    pet.look = options;
+    assert.deepEqual(pet.look, options);
+    assert.deepEqual(Object.fromEntries(pet.attrs), {
+      'coat-color': '#1a2b3c', 'eye-color': '#44bb00', 'ear-color': '#34daeb',
+      'eye-size': '1.2', 'ear-size': '0.8',
+    });
+    for (const attribute of pet.attrs.keys()) assert.ok(api.MossPet.observedAttributes.includes(attribute));
+    pet.setAttribute('eye-size', 9);
+    pet.setAttribute('ear-color', 'not-a-colour');
+    assert.deepEqual(pet.look, { ...options, eyeSize: 1.25, earColor: undefined });
+    pet.look = { coatColor: '#223344' };
+    assert.deepEqual(Object.fromEntries(pet.attrs), { 'coat-color': '#223344' });
+    pet.look = null;
+    assert.equal(pet.attrs.size, 0);
+    assert.deepEqual(pet.look, normalizeLook());
+  } finally {
+    if (native) globalThis.HTMLElement = native;
+    else delete globalThis.HTMLElement;
+  }
+});

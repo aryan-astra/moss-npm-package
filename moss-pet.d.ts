@@ -12,6 +12,27 @@ export const petGroups: Readonly<Record<MossPetGroup, readonly MossPetName[]>>;
 export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle' | 'roll'
   | 'jump' | 'speak' | 'busy';
 
+/** Colours use #rrggbb. Each size is a multiplier from 0.75 to 1.25. */
+export interface MossLook {
+  coatColor?: string;
+  eyeColor?: string;
+  earColor?: string;
+  eyeSize?: number;
+  earSize?: number;
+}
+export interface MossLookAttributes {
+  'coat-color'?: string;
+  'eye-color'?: string;
+  'ear-color'?: string;
+  'eye-size'?: number | `${number}`;
+  'ear-size'?: number | `${number}`;
+}
+export type NormalizedMossLook = MossLook & { eyeSize: number; earSize: number };
+/** Validate colours and clamp each supplied size. Missing sizes default to 1. */
+export function normalizeLook(input?: {
+  [K in keyof MossLook]?: MossLook[K] | string | null;
+} | null): NormalizedMossLook;
+
 export interface MossPetEventMap extends HTMLElementEventMap {
   'moss-ready': CustomEvent<{ pet: MossPetName; variant: MossVariant; src: string }>;
   'moss-error': CustomEvent<{ pet: string; variant: string; src: string; message: string }>;
@@ -22,6 +43,11 @@ export interface MossPetEventMap extends HTMLElementEventMap {
 
 export class MossPet extends HTMLElement {
   static readonly observedAttributes: readonly string[];
+  /** Read the current settings or replace them together. Assign null to reset. */
+  get look(): NormalizedMossLook;
+  set look(value: MossLook | null);
+  setAttribute<K extends keyof MossLookAttributes>(name: K, value: NonNullable<MossLookAttributes[K]>): void;
+  setAttribute(name: string, value: string): void;
   /** Whether the pet is asleep, including automatic naps. */
   readonly sleeping: boolean;
   /** Play a gesture. Sleep, idle and busy stay in effect until follow() or another action. */

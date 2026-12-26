@@ -2,9 +2,9 @@ import { createMotion, pursue, strokeReaction } from './art/motion.js';
 import { createPainter } from './art/paint.js';
 import { createYarn } from './art/yarn.js';
 import { createSounds } from './art/sound.js';
-import { createFooting, petNames } from './art/companions.js';
+import { createFooting, normalizeLook, petNames } from './art/companions.js';
 
-export { petNames, petLabels } from './art/companions.js';
+export { normalizeLook, petNames, petLabels } from './art/companions.js';
 // The gallery order can change independently of the stable artist registry.
 export const petGroups = Object.freeze({
   cats: Object.freeze(['midnight', 'snorlax', 'soot', 'persian', 'sphynx', 'bengal', 'ragdoll', 'munchkin', 'shorthair', 'bobtail', 'fold']),
@@ -23,16 +23,21 @@ const clips = {
 const controls = 'a[href],button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]';
 const onControl = event => event.composedPath().some(el => el.nodeType === 1 && el.matches(controls));
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+const lookFields = {
+  'coat-color': 'coatColor', 'eye-color': 'eyeColor', 'ear-color': 'earColor',
+  'eye-size': 'eyeSize', 'ear-size': 'earSize',
+};
 
 export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   static observedAttributes = [
     'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion',
-    'yarn', 'sound', 'home-y',
+    'yarn', 'sound', 'home-y', ...Object.keys(lookFields),
   ];
 
   #canvas;
   #live;
   #painter;
+  #look;
   #model = createMotion();
   #footing = createFooting();
   #toy;
@@ -84,6 +89,12 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   connectedCallback() {
+    // A host may assign the property before the module upgrades this element.
+    if (Object.hasOwn(this, 'look')) {
+      const pending = this.look;
+      delete this.look;
+      this.look = pending;
+    }
     this.#listen();
     this.#resize = new ResizeObserver(this.#layout);
     this.#resize.observe(this);
@@ -107,7 +118,15 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   attributeChangedCallback(name, before, after) {
-    if (!this.#listeners || before === after) return;
+    if (before === after) return;
+    if (Object.hasOwn(lookFields, name)) {
+      this.#look = normalizeLook({ ...this.#look, [lookFields[name]]: after });
+      // Coalesce slider updates into the next frame, retaining gesture age,
+      // planted paws, toy momentum and any audio in progress.
+      if (this.#size) this.#request();
+      return;
+    }
+    if (!this.#listeners) return;
     if (['pet', 'variant'].includes(name)) {
       this.#load();
     } else {
@@ -125,6 +144,17 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   toss() { this.#toy?.toss(); }
 
   get sleeping() { return this.#sleeping; }
+
+  get look() { return normalizeLook(this.#look); }
+
+  set look(input) {
+    const look = normalizeLook(input);
+    for (const [name, key] of Object.entries(lookFields)) {
+      const value = look[key];
+      if (value === undefined || value === 1) this.removeAttribute(name);
+      else this.setAttribute(name, String(value));
+    }
+  }
 
   home() {
     this.#toy?.park();
@@ -458,6 +488,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
     const inset = this.#size * .825;
     const pose = this.#model.pose;
+    pose.look = this.#look;
     let { x, y } = this.#body;
     const units = 69 / (2 * inset);
     pose.plant = this.#footing(this.#live.pet, pose, x * units, y * units);
