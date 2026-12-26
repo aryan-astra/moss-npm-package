@@ -85,3 +85,20 @@ test('swats expose the selected pad, a drag lifts both, and a jump tucks all fou
     assert.equal(planted({ ...rest, curl: 1, spin: Math.PI }).length, 0);
   }
 });
+
+test('breed proportions change head height without moving planted toes', () => {
+  const cats = ['persian', 'sphynx', 'bengal', 'ragdoll', 'munchkin', 'shorthair',
+    'bobtail', 'fold', 'tiger', 'lion'];
+  for (const style of ['original', 'anime']) {
+    const heights = {};
+    for (const pet of cats) {
+      const rest = contacts({}, pet, style);
+      heights[pet] = -rest.head[0].y;
+      assert.deepEqual(rest.foot, contacts({}, 'snorlax', style).foot);
+      const tumble = contacts({ dizzy: 1.4, time: .65 }, pet, style);
+      assert.ok(tumble.foot.every(pt => pt.weight === 0));
+    }
+    assert.ok(heights.sphynx > heights.munchkin + 4);
+    assert.ok(heights.bengal > heights.fold);
+  }
+});
