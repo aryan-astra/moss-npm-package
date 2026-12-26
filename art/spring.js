@@ -3,8 +3,48 @@ const tau = 2 * PI;
 const ink = '#2d1e32';
 const cream = '#fff0c8';
 const sides = [-1, 1];
+const leftLast = [1, -1];
 const clamp = n => min(1, max(0, n));
 const mix = (a, b, t) => a + (b - a) * t;
+
+// A raised hand leads the body. At impact it stays at the pointer while
+// the shoulders follow through. The native canvas uses the last paw anchor.
+function gesture(p) {
+  const tap = p.action !== 'wave' && p.action !== 'dance' && !p.climb;
+  const lift = max(tap ? p.paw : 0, p.drag);
+  const hit = min(lift, max(p.drag, p.attack ?? clamp((p.paw - .39) * 1.92)));
+  const wind = lift - hit;
+  const aim = hypot(p.aimX || 0, p.aimY || 0);
+  const dx = aim > 1 ? p.aimX / aim : p.gazeX;
+  const dy = aim > 1 ? p.aimY / aim : p.gazeY * 2.4;
+  const lean = (.64 * dx + p.side * .21) * hit - p.side * wind;
+  const angle = PI / 2 - .63 * dx - p.facing;
+  const yaw = p.facing + .7 * lift * atan2(sin(angle), cos(angle));
+  return { hit, wind, aim, dx, dy, lean, yaw, order: p.side < 0 ? leftLast : sides };
+}
+
+function hand(p, g, s, x, y, span) {
+  const active = !p.side || p.side === s;
+  const reach = active ? max(p.paw, p.drag) : p.drag;
+  if (!reach) return { x, y, reach };
+  const hit = active ? g.hit : p.drag;
+  const both = !p.side || p.drag > .01;
+  const radius = min(span, max(14, g.aim));
+  const gap = both ? 4.2 : 0;
+  // Leave room for the face between two raised arms. Cursor positions
+  // use the spin centre as their origin, 18 units above the feet.
+  const tx = g.aim > 1 ? radius * g.dx + s * (abs(g.dy) ** 4 * 5.24 + gap * abs(g.dy))
+    : (span - 2) * s + 2.72 * g.dx;
+  const ty = g.aim > 1 ? -18 + radius * g.dy - s * gap * g.dx
+    : -13 + 10 * g.dy;
+  const high = -19.4 - p.paw * 2.24;
+  const highX = s * (span - 4.45);
+  return {
+    x: mix(x, highX, reach) + hit * (tx - highX),
+    y: mix(y, high, reach) + hit * (max(-31.16, min(.42, ty)) - high),
+    reach,
+  };
+}
 
 function fill(c, color, width = .9) {
   c.fillStyle = color;
@@ -149,17 +189,62 @@ function daisy(c, x, y) {
   c.restore();
 }
 
+// Bend from the shoulder into a rounded palm. The underside rolls into
+// view near the top of the swing and stays visible during a two-hand drag.
+function forearm(c, s, rootX, rootY, tip, bean) {
+  const { x, y, reach } = tip;
+  const len = hypot(x - rootX, y - rootY);
+  const high = clamp((rootY - y - 4) / 10);
+  const side = max(-1, min(1, (x - rootX) * .42 + .81 * s));
+  const bend = -reach * min(5.6 + high * 9, len * .68) * mix(side, s, high);
+  const color = bean ? cream : fur;
+  c.save();
+  c.translate(rootX, rootY);
+  c.rotate(atan2(rootX - x, y - rootY));
+  if (len > 2.7) {
+    c.beginPath();
+    c.moveTo(-2.58, 0);
+    c.quadraticCurveTo(bend - 3.2, len * .53, -2.18, len);
+    c.lineTo(2.18, len);
+    c.quadraticCurveTo(bend + 3.2, len * .53, 2.58, 0);
+    if (bean) c.quadraticCurveTo(0, -3.61, -2.58, 0);
+    fill(c, color, .81);
+  }
+  c.translate(0, len);
+  c.anchor?.('paw', 0, 0, 0);
+  const w = bean ? 3.46 : 2.94 + .55 * reach;
+  const h = bean ? 3.19 : 2.54 + .57 * reach;
+  oval(c, 0, 0, w, h, color, .84);
+  if (bean) {
+    oval(c, -.7, -1.23, 1.23, .71, '#fffada');
+    if (reach) {
+      for (const toe of sides) curve(c, toe * .85, h - .16, toe * .88, h - .68, toe * .64, h - 1.08, .52 * reach, '#c58658');
+    }
+  } else if (reach > .12) {
+    oval(c, 0, -.47, 1.58 * reach, 1.17 * reach, '#ff98aa');
+    for (let i = -1; i <= 1; i++) oval(c, i * 1.48, 1.64 - .43 * abs(i), .55 * reach, .65 * reach, '#ff98aa');
+  } else {
+    for (const toe of sides) curve(c, .91 * toe, 2, .88 * toe, 1.43, .64 * toe, .88, .43, '#ae7e78');
+  }
+  c.restore();
+}
+
 function moss(c, p, iris) {
+  const g = gesture(p);
   const { air, load, rise, lift } = hop(p, .24);
   const { sleep, drag, sit, stretch, travel, sprint, purr, curl } = p;
-  const yaw = p.facing + .22 * cos(p.facing);
+  const yaw = g.yaw + .22 * cos(g.yaw);
   const turn = cos(yaw), front = sin(yaw);
   const sway = sin(p.stride) * travel;
   const height = 1 + .021 * sin(p.time * 2.7) - .055 * sit - .27 * sleep - .21 * load
-    + .094 * rise + .073 * stretch + .083 * drag - .085 * purr - .14 * curl;
+    + .094 * rise + .073 * stretch + .083 * drag - .085 * purr - .14 * curl - .072 * g.hit;
   const jump = max((4.38 + 1.82 * sprint) * air, 1.8 * lift, curl * 5);
-  c.translate(.92 * sway * front + purr * sin(p.time * 9), -13.1 * height - jump);
-  c.rotate(p.tilt * .6 + .1 * sway + .11 * turn * travel + .12 * sin(p.time * 7) * drag);
+  const centerX = .92 * sway * front + purr * sin(p.time * 9) + 1.71 * g.lean;
+  const centerY = -13.1 * height - jump - .92 * g.wind;
+  const tilt = p.tilt * .6 + .1 * sway + .11 * turn * travel + .12 * sin(p.time * 7) * drag + .11 * g.lean;
+  c.save();
+  c.translate(centerX, centerY);
+  c.rotate(tilt);
   c.scale(1 / sqrt(height), height);
   c.anchor?.('head', 0, 0, 12.7);
   sprout(c, p, turn);
@@ -220,19 +305,32 @@ function moss(c, p, iris) {
     daisy(c, 0, 0);
     c.restore();
   }
-  for (const s of sides) {
-    const reach = !p.side || p.side === s ? p.paw : 0;
+  c.restore();
+  for (const s of g.order) {
+    const home = 6.18 * s * (.22 + .78 * front) + (8.74 - 3.32 * front) * turn;
+    const u = (mix(home, 14.4 * s, stretch * .81) + s * 1.14 * purr) / sqrt(height);
+    const v = (8.79 - 8.98 * stretch + 1.22 * sway - 2.24 * purr) * height;
+    const px = centerX + cos(tilt) * u - sin(tilt) * v;
+    const py = centerY + sin(tilt) * u + cos(tilt) * v;
+    const tip = hand(p, g, s, px, py, 20.42);
+    // Keep a downward press tucked against the lower rim.
+    tip.y = min(tip.y, -.94);
+    const { reach } = tip;
     const visible = max(reach, clamp((.31 + front - .71 * turn * s) * 1.79));
     if (visible <= .08) continue;
-    const spread = max(reach, stretch * .81, drag * .55);
-    const hand = 6.18 * s * (.22 + .78 * front) + (8.74 - 3.32 * front) * turn;
-    const x = mix(hand, 14.4 * s, spread) + s * 1.14 * purr;
-    const y = 8.79 - 11.09 * spread + 1.22 * sway - 2.24 * purr + 1.54 * drag;
-    c.anchor?.('paw', x, y, 0);
     c.save();
     c.globalAlpha = clamp(1.7 * visible);
-    oval(c, x, y, 3.46 * visible, 3.19 * sqrt(visible), cream, .81, -.71 * s * spread);
-    oval(c, x - .7, y - 1.23, 1.23 * visible, .71, '#fffada');
+    if (reach > .05) {
+      // The bean's tiny hands emerge from its mossy rim, even if the
+      // pointer crosses behind it during a held press.
+      const dx = tip.x - centerX, dy = tip.y - centerY;
+      const rim = min(1, 11.62 / max(1, hypot(dx, dy)));
+      forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip, true);
+    } else {
+      c.anchor?.('paw', px, py, 0);
+      oval(c, px, py, 3.46 * visible, 3.19 * sqrt(visible), cream, .81, tilt);
+      oval(c, px - .7, py - 1.23, 1.23 * visible, .71, '#fffada');
+    }
     c.restore();
   }
 }
@@ -256,7 +354,7 @@ function star(c, x, y, angle) {
 
 // The two sides of each taper share a moving elbow and wrist. Drawing
 // in shoulder-to-pad coordinates keeps the suckers on the bending arm.
-function tentacle(c, x, y, tx, ty, bend, tint, pads) {
+function tentacle(c, x, y, tx, ty, bend, tint, pads, reach) {
   const dx = tx - x, dy = ty - y;
   const len = hypot(dx, dy);
   c.save();
@@ -265,15 +363,16 @@ function tentacle(c, x, y, tx, ty, bend, tint, pads) {
   const elbow = len * .36, wrist = len * .88;
   c.beginPath();
   c.moveTo(-3.72, 0);
-  c.bezierCurveTo(bend - 4.82, elbow, bend - 3.13, wrist, -2.22, len);
-  c.bezierCurveTo(-1.83, len + 3.04, 1.83, len + 3.04, 2.22, len);
-  c.bezierCurveTo(bend + 3.19, wrist, bend + 4.66, elbow, 3.72, 0);
-  c.quadraticCurveTo(.1, -4.51, -3.72, 0);
+  c.bezierCurveTo(bend - 4.82, elbow, bend * .73 - 3.13, wrist, -2.44, len);
+  c.bezierCurveTo(-2.04, len + 3.41, 2.04, len + 3.41, 2.44, len);
+  c.bezierCurveTo(bend * .73 + 3.19, wrist, bend + 4.66, elbow, 3.72, 0);
+  c.quadraticCurveTo(.1, -4.51 + 1.28 * reach, -3.72, 0);
   fill(c, tint, .83);
   if (pads) {
-    oval(c, .31 * bend, len - .25, 1.19, .92, '#ffccde');
-    oval(c, .31 * bend, len - .37, .58, .43, '#ed9ec8');
-    oval(c, .59 * bend, len - 2.9, .86, .67, '#ffe2e2');
+    oval(c, 0, len, 1.19 + .55 * reach, .92 + .45 * reach, '#ffccde');
+    oval(c, 0, len - .12, .58 + .26 * reach, .43 + .22 * reach, '#ed9ec8');
+    oval(c, .36 * bend, len - 2.9, .86, .67, '#ffe2e2');
+    if (len > 8) oval(c, .54 * bend, len - 5.31, .57, .42, '#ffe2e2');
   }
   c.restore();
 }
@@ -282,49 +381,65 @@ const shoulders = [3, 8.2, 5.64, 1.93];
 const armSpan = [6.88, 14.41, 10.13, 3.72];
 
 function inky(c, p, iris) {
+  const g = gesture(p);
   const { stride, travel, time, sprint, drag, sleep, curl, stretch, purr } = p;
   const grip = p.climb || 0, lift = p.lift || 0;
   const wave = sin(stride) * travel, pulse = sin(2 * stride - .7) * travel;
   const breath = .43 * sin(2.52 * time);
   // Inky can paddle backwards. Keep the skirt stable when gliding past
   // the pointer and follow it with the mantle and eyes instead.
-  const turn = cos(p.facing);
+  const turn = cos(g.yaw);
   const yaw = PI / 2 - .60 * turn - .055 * p.gazeX;
-  const x = 1.48 * wave + 1.22 * turn + 1.54 * drag * sin(time * 6);
+  const x = 1.48 * wave + 1.22 * turn + 1.54 * drag * sin(time * 6) + 1.76 * g.lean;
   const y = -20.6 - .98 * pulse - breath + 7.12 * sleep + 1.42 * p.sit
-    - 1.69 * stretch - 1.92 * lift + 1.09 * purr + 1.85 * curl;
+    - 1.69 * stretch - 1.92 * lift + 1.09 * purr + 1.85 * curl + 1.61 * g.hit - 1.47 * g.wind;
   const violet = iris ? '#c990ff' : '#bc92df';
   // Each pair lags the preceding pair by a quarter beat. At a wall,
   // adjacent pads alternate between a long hold and a short recovery.
-  for (let pair = 0; pair < 4; pair++) {
-    for (const s of sides) {
+  function arms(pair, fore) {
+    for (const s of g.order) {
       const phase = stride + pair * PI / 2 + (s < 0 ? PI : 0);
       const ripple = sin(time * 2.84 + pair * 1.18 + s);
       const paddle = sin(phase) * travel;
       const pad = pair > 1;
-      const reach = pair === 2 && (!p.side || p.side === s) ? p.paw : 0;
+      const raised = pair === 2 && !grip && (drag > .01 || (p.paw > .01 && (!p.side || p.side === s)));
+      if (raised !== fore) continue;
       const gripWeight = (pair === 1 || pair === 2) ? grip * clamp(.75 + sin(phase) * .95) : 0;
-      const shoulder = x + s * shoulders[pair];
-      const joint = y + (7.71 - 3 * sleep);
+      let shoulder = x + s * shoulders[pair];
+      let joint = y + 7.71 - 3 * sleep;
       const across = armSpan[pair];
       const push = (2.04 + sprint * 1.25) * cos(phase) * travel;
       let tx = s * (across * (1 - .25 * curl - .23 * drag) + .6 * ripple + 1.63 * stretch)
         + turn * push + drag * 2 * sin(time * 6 - 1.3);
       let ty = -9.97 + 2.32 * pair - max(0, paddle) * 3.51 - .41 * ripple
         - 3.06 * curl - 2.47 * lift + 2.68 * drag - 1.95 * purr;
-      tx = mix(tx, 16.43 * s, reach);
-      ty = mix(ty, -22.32 - 1.86 * ripple, reach);
       tx = mix(tx, 16.21 * s, gripWeight);
       ty = mix(ty, -23.65 - cos(phase) * 6.26, gripWeight);
-      const bend = s * mix(1.43 + 1.22 * ripple + 1.48 * paddle, -5.52, max(reach, gripWeight));
-      const tint = pair < 2 ? '#9465ba' : pair === 2 ? '#b37ce4' : violet;
-      tentacle(c, shoulder, joint, tx, ty, bend, tint, pad);
+      const tip = raised ? hand(p, g, s, tx, ty, 22.04) : null;
+      const reach = tip ? tip.reach : 0;
+      if (tip) {
+        tx = tip.x;
+        ty = tip.y;
+        const up = clamp((joint - ty - 3) / 11);
+        const off = mix(max(-1, min(1, (tx - x) / 8)), s, up);
+        shoulder = mix(shoulder, x + 8.13 * off, reach);
+        joint = mix(joint, y + 10.84, reach);
+      }
+      const up = clamp((joint - ty - 3) / 11);
+      const curlSide = mix(max(-1, min(1, (tx - x) / 6)), s, up);
+      const arc = min(5.28 + 5.23 * up + 1.36 * ripple, .64 * hypot(tx - shoulder, ty - joint));
+      const bend = mix(s * mix(1.43 + 1.22 * ripple + 1.48 * paddle, -5.52, gripWeight),
+        -curlSide * arc, reach);
+      const tint = pair < 2 ? '#9465ba' : pair === 2 && !raised ? '#b37ce4' : violet;
+      tentacle(c, shoulder, joint, tx, ty, bend, tint, pad, reach);
       if (pair === 2) c.anchor?.('paw', tx, ty, 0);
     }
   }
+  for (let pair = 0; pair < 4; pair++) arms(pair, false);
 
+  c.save();
   c.translate(x, y);
-  c.rotate(.8 * p.tilt + .077 * wave + .09 * turn + .12 * drag * sin(time * 6));
+  c.rotate(.8 * p.tilt + .077 * wave + .09 * turn + .12 * drag * sin(time * 6) + .12 * g.lean);
   const h = 1 - .23 * sleep + .041 * pulse + .081 * drag + .05 * stretch - .09 * curl;
   c.scale(1 / sqrt(h), h);
   c.anchor?.('head', 0, 0, 12.42);
@@ -342,11 +457,14 @@ function inky(c, p, iris) {
   fill(c, iris ? '#b67bef' : '#a279cc', 0);
   oval(c, -7.97, -5.92, 2.12, 1.19, '#ead1ff', 0, -.79);
   oval(c, -4.9, -8.57, .81, .73, '#faeaff');
+  curve(c, 2.84, -11.68, 5.42, -11.1, 6.84, -9.08, .76, '#e7c5fa');
   oval(c, 8.27, -6.26, .72, 1.32, '#e7c5fa', 0, -.78);
   oval(c, 9.84, -3.66, .67, .67, '#e7c5fa');
   if (iris) star(c, -8.85 + 3.46 * turn, -7.09, -.37 + .17 * wave);
   c.translate(0, 1.93);
   face(c, p, iris, 'inky', yaw, 10.92, '#ff77ad');
+  c.restore();
+  arms(2, true);
 }
 
 const fur = '#fff5e9';
@@ -399,20 +517,22 @@ function bow(c, x, y, angle) {
 }
 
 function clover(c, p, iris) {
+  const g = gesture(p);
   const { time, travel, sprint, sleep, stretch, sit, curl, drag } = p;
   const { air, load, rise, lift } = hop(p, .39 - .11 * sprint);
-  const turn = cos(p.facing), depth = sin(p.facing);
-  const yaw = p.facing + .18 * turn;
+  const turn = cos(g.yaw), depth = sin(g.yaw);
+  const yaw = g.yaw + .18 * turn;
   const hopY = (3.67 + sprint * 1.14) * air + 1.42 * lift + 3.41 * curl;
   const sway = sin(p.stride) * travel;
   const breath = .37 * sin(3.33 * time);
   const tuck = max(curl, sleep);
   const long = 1 - .44 * sit + .32 * air - .24 * curl;
   const hip = -4.52 * long * turn;
-  const chest = 2.18 * turn * long;
-  const headX = turn * (5.22 * long + 2 * stretch) + .64 * p.gazeX + 1.44 * sway * depth;
+  const chest = 2.18 * turn * long + 1.42 * g.lean;
+  const headX = turn * (5.22 * long + 2 * stretch) + .64 * p.gazeX + 1.44 * sway * depth + 1.91 * g.lean;
   const headY = -20.89 - breath + 2.91 * load + 9.72 * sleep + 4.94 * curl
-    + 3.44 * stretch - .51 * rise - .85 * drag + .62 * p.gazeY + .83 * p.purr;
+    + 3.44 * stretch - .51 * rise - .85 * drag + .62 * p.gazeY + .83 * p.purr
+    + 1.94 * g.hit - .82 * g.wind;
   const bodyY = -9.73 + 1.33 * load + 1.72 * tuck + .74 * sit + 1.49 * rise;
   c.translate(0, -hopY);
 
@@ -432,47 +552,34 @@ function clover(c, p, iris) {
     const y = -2.46 - 2 * air - 1.85 * curl - 1.34 * lift - .48 * near + .68 * drag;
     oval(c, haunch, bodyY + 2.75, 4.33, 5.57 - .63 * load, shade, .83, .35 * turn);
     oval(c, heel, y, 3.48 + 1.26 * abs(turn), 2.47, fur, .84, -.18 * s * depth + .36 * turn * air);
+    curve(c, heel + s * 1.65, y + 1.73, heel + s * 1.57, y + .99, heel + s * 1.21, y + .7, .44, '#ae7e78');
   }
 
-  const forelegs = () => {
-    for (const s of sides) {
-      const reach = !p.side || p.side === s ? p.paw : 0;
+  function forelegs(raised) {
+    for (const s of g.order) {
+      const active = drag > .01 || (p.paw > .01 && (!p.side || p.side === s));
+      if (active !== raised) continue;
+      const visible = max(clamp((depth + .53) * 3.6), active ? max(p.paw, drag) : 0);
+      if (!visible) continue;
       const base = s * (1.55 + 2.62 * abs(depth)) + 4.75 * turn;
-      const x = mix(base + turn * (3.08 * air + 2.11 * rise + 4.03 * stretch), s * 13.09, reach);
-      const y = -2.74 - 1.2 * air - 1.64 * lift - 3.18 * curl - 12.58 * reach
+      const x = base + turn * (3.08 * air + 2.11 * rise + 4.03 * stretch);
+      const y = -2.74 - 1.2 * air - 1.64 * lift - 3.18 * curl
         - 1.63 * p.purr + .56 * drag - max(0, sway) * 1.66;
-      const rootX = chest + 3.53 * s, rootY = bodyY - 1.45;
-      const len = hypot(x - rootX, y - rootY);
+      const tip = hand(p, g, s, x, y, 19.25);
       c.save();
-      c.translate(rootX, rootY);
-      c.rotate(atan2(rootX - x, y - rootY));
-      c.beginPath();
-      c.moveTo(-2.58, 0);
-      c.quadraticCurveTo(-3.18, len / 2, -2.18, len);
-      c.lineTo(2.18, len);
-      c.quadraticCurveTo(3.18, len / 2, 2.58, 0);
-      fill(c, fur, .79);
-      c.anchor?.('paw', 0, len, 0);
-      oval(c, 0, len, 2.94, 2.54, fur, .84);
-      if (reach > .5) {
-        oval(c, 0, len, 1.42, 1.08, '#ffa1ae');
-      } else {
-        for (const toe of sides) curve(c, .91 * toe, len + 2, .88 * toe, len + 1.43, .64 * toe, len + .88, .43, '#ae7e78');
-      }
+      c.globalAlpha = visible;
+      const cheek = mix(max(-1, min(1, (tip.x - chest) / 8)), s, clamp((-tip.y - 13) / 12));
+      const shoulder = mix(3.53 * s, 5.24 * cheek, tip.reach);
+      forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false);
       c.restore();
     }
-  };
-  const visible = max(clamp((depth + .53) * 3.6), p.paw);
-  if (visible) {
-    c.save();
-    c.globalAlpha = visible;
-    forelegs();
-    c.restore();
   }
+  forelegs(false);
   if (depth < -.14) tail();
 
+  c.save();
   c.translate(headX, headY);
-  c.rotate(p.tilt * .78 - .082 * turn * rise + .21 * sleep + .12 * drag * sin(time * 5.5));
+  c.rotate(p.tilt * .78 - .082 * turn * rise + .21 * sleep + .12 * drag * sin(time * 5.5) + .13 * g.lean);
   for (const s of sides) ear(c, p, s, turn, depth, air, load);
   c.scale(1 + .06 * load + .06 * sleep, 1 - .07 * load - .1 * sleep);
   c.anchor?.('head', 0, 0, 9.6);
@@ -491,6 +598,8 @@ function clover(c, p, iris) {
   if (iris) bow(c, 4.92 + .98 * turn, -8.58, .17 + .16 * sway + .22 * turn);
   c.translate(0, 2.04);
   face(c, p, iris, 'clover', yaw, 8.67, '#ef6895');
+  c.restore();
+  forelegs(true);
 }
 
 export function drawSpring(c, p, iris, pet) {
