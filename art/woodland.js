@@ -77,7 +77,7 @@ function tail(c, p, x, z, y, tuck) {
 // Rounded roots and individually springing points keep the silhouette soft.
 // The inner rows trail the outside row as Bramble curls into a ball.
 function quills(c, p, x, bob, tuck) {
-  const ripple = .09 * sin(p.time * 3) + .14 * bob + .22 * p.purr;
+  const ripple = .09 * sin(p.time * 3) + .14 * bob + .22 * p.purr + .15 * p.paw;
   const point = (angle, r) => [sin(angle) * r, -cos(angle) * r];
   const lean = .082 * x - .06 * ripple;
   c.scale(1, .96);
@@ -123,7 +123,8 @@ function quills(c, p, x, bob, tuck) {
 function ears(c, p, mouse, x, z, fur, anime, sway, tuck) {
   for (const s of sides) {
     const twitch = max(0, cos(2.34 * p.time + s * .56)) ** 28;
-    const flop = tuck + .57 * twitch + .2 * sway + .39 * p.purr;
+    const flop = tuck + .57 * twitch + .2 * sway + .39 * p.purr
+      + .28 * max(p.paw, p.drag) * (p.side === s ? 1 : .46);
     const earX = s * (mouse ? 8.74 : 8.48) * z - (mouse ? 7.15 : 3.82) * x;
     const earY = (mouse ? -8.12 : -6.68) + 1.66 * s * x + 2.63 * flop;
     c.save();
@@ -202,7 +203,7 @@ function muzzle(c, p, mouse, x, z, sniff) {
       }
     }
   }
-  const grin = max(p.purr, p.paw);
+  const grin = max(p.purr, p.paw, p.drag * .64);
   c.translate(1.06 * x, -.46);
   c.scale(1 - .34 * x * x, 1);
   if (grin > .04) oval(c, 0, 1.52, 1.06, 1.18 * grin, '#fc7887', .48);
@@ -235,6 +236,12 @@ function face(c, p, iris, mouse, fur, yaw, sway, tuck) {
   c.bezierCurveTo(-6.4, 9.02, -13.52, 6.6, -10.24, -.1);
   c.bezierCurveTo(-9.51, -5.06, -6.68, brow, 0, mouse ? -9.96 : -7.86);
   fill(c, mouse ? fur : '#ffdc99');
+  // A narrow crescent of warm shadow rounds the cheeks into the chin.
+  c.beginPath();
+  c.moveTo(-10.57, 2.58);
+  c.bezierCurveTo(-10.37, 10.57, 10.37, 10.57, 10.57, 2.58);
+  c.bezierCurveTo(8.65, 8.21, -8.65, 8.21, -10.57, 2.58);
+  fill(c, mouse ? (iris ? '#c37267' : '#ac684c') : '#efb66e', 0);
   const phi = yaw + Math.atan2(x, z) * (mouse ? .16 : .44);
   const turn = cos(phi), front = sin(phi);
   if (mouse) {
@@ -255,6 +262,24 @@ function face(c, p, iris, mouse, fur, yaw, sway, tuck) {
   for (const s of sides) eye(c, p, iris, mouse, s, phi - s * .59);
 }
 
+// A raised paw opens before the elbow drives forward. The tip of the
+// middle toe is also the point the desktop follower uses for contact.
+function mitten(c, mouse, pad, open) {
+  c.beginPath();
+  c.moveTo(-2.28, .4);
+  c.bezierCurveTo(-2.56, -3.74, 2.56, -3.74, 2.28, .4);
+  c.quadraticCurveTo(2.41, 2.69, 1, 2.45);
+  c.quadraticCurveTo(0, 3.67, -1, 2.45);
+  c.quadraticCurveTo(-2.41, 2.69, -2.28, .4);
+  fill(c, pad, .82);
+  for (const s of sides) arc(c, s, 2.45, .84 * s, 2.27, .88 * s, 1.98, .43);
+  if (open < .1) return;
+  const color = mouse ? '#d75068' : '#ffce88';
+  oval(c, 0, -.54, 1.28 * open, 1.12 * open, color, 0);
+  for (const s of sides) oval(c, 1.32 * s, .96, .48 * open, .61 * open, color, 0, -.31 * s);
+  oval(c, 0, 1.4, .48 * open, .58 * open, color, 0);
+}
+
 export function drawWoodland(c, p, eyes, pet) {
   const mouse = pet === 'pipkin';
   const { time, facing, travel, sprint, paw, sit, drag, stretch, sleep, curl, climb = 0, lift = 0 } = p;
@@ -268,14 +293,28 @@ export function drawWoodland(c, p, eyes, pet) {
   const bob = travel * (.78 - .78 * cos(step * 2)) * (mouse ? 1 : .72);
   const breath = .46 * sin(2.86 * time) + p.purr * .43 * sin(13 * time);
   const hover = max(lift, drag);
-  const center = -.94 * x + (mouse ? .71 : 1.17) * sway * z;
-  const belly = -12.6 + 1.71 * sit + 2.38 * sleep - .84 * bob - 4.3 * curl + .34 * breath;
+  const click = !climb && (!p.action || p.action === 'idle' || p.action === 'left'
+    || p.action === 'right' || p.action === 'both' || p.action === 'drag');
+  const strike = max(drag, click ? paw : 0);
+  const tracking = Math.hypot(p.aimX || 0, p.aimY || 0) > 1;
+  const contact = tracking && p.attack != null ? p.attack : strike * strike;
+  const hit = max(drag, min(strike, contact));
+  const wind = strike - hit;
+  const aimX = tracking ? p.aimX : p.side * 14.6 * (1 - drag) + p.gazeX * (6.5 + drag * 21);
+  const aimY = tracking ? p.aimY : 4.15 + 30 * p.gazeY;
+  const distance = max(1, Math.hypot(aimX, aimY));
+  const dx = aimX / distance, dy = aimY / distance;
+  const lean = dx * (hit - .72 * wind);
+  const center = -.94 * x + (mouse ? .71 : 1.17) * sway * z + 1.26 * lean;
+  const belly = -12.6 + 1.71 * sit + 2.38 * sleep - .84 * bob - 4.3 * curl
+    + .34 * breath + .79 * hit * dy - .56 * wind;
   const headY = (mouse ? -22.5 : -20.1) - bob + breath + 1.55 * sprint
-    + 8.81 * sleep + 2.3 * curl - 1.62 * stretch + 1.3 * p.purr;
-  const headX = center + (mouse ? 3.2 + 1.95 * sprint : 1.15) * x + .52 * p.gazeX;
+    + 8.81 * sleep + 2.3 * curl - 1.62 * stretch + 1.3 * p.purr
+    + hit * (.47 + 1.24 * dy) - .85 * wind;
+  const headX = center + (mouse ? 3.2 + 1.95 * sprint : 1.15) * x + .52 * p.gazeX + 1.1 * lean;
   const raise = max(stretch, p.side ? 0 : paw, hover * .55);
   const yaw = facing + .15 * (p.gazeY * x - p.gazeX * z) + .58 * x * raise;
-  const tilt = p.tilt + .05 * sway + (.22 * sleep + .1 * sprint) * x;
+  const tilt = p.tilt + .05 * sway + (.22 * sleep + .1 * sprint) * x + .062 * lean;
 
   c.save();
   c.lineCap = c.lineJoin = 'round';
@@ -286,7 +325,7 @@ export function drawWoodland(c, p, eyes, pet) {
   for (const s of sides) {
     const reach = travel * s * cos(step) * ((mouse ? 3.9 : 3.4) + sprint * 2.2);
     const kick = max(0, -s * sway);
-    const heel = center + (5.13 + sit) * s * z + x * (reach + 1.53 + 2 * sit);
+    const heel = center - 1.26 * lean + (5.13 + sit) * s * z + x * (reach + 1.53 + 2 * sit);
     const foot = -2.29 + .22 * (reach * z - 5 * s * x)
       - kick * 2.93 - 7 * curl - 1.4 * sleep + hover * (.45 + s * sin(time * 8));
     c.save();
@@ -313,7 +352,7 @@ export function drawWoodland(c, p, eyes, pet) {
   }
   c.save();
   c.translate(center, belly);
-  c.rotate(.071 * sway + .12 * x * sprint);
+  c.rotate(.071 * sway + .12 * x * sprint + .09 * lean);
   const w = 9.4 + .8 * sit + sprint + 1.26 * tuck;
   const h = 10.55 - sit - sleep * 2.52 - 1.67 * curl;
   const chest = mouse ? 1 : unit(1 + z * 2.53);
@@ -334,38 +373,69 @@ export function drawWoodland(c, p, eyes, pet) {
   face(c, p, eyes, mouse, fur, yaw, sway, tuck);
   c.restore();
 
-  for (const s of sides) {
+  // Keep screen-left and screen-right independent of yaw. The striking
+  // hand comes around the cheek even if the body is facing away.
+  const hands = [];
+  for (const s of (p.side < 0 ? [1, -1] : sides)) {
     const lead = !p.side || s === p.side;
-    const reach = max(lead ? paw : 0, stretch, hover * .66, climb * (.7 + .3 * sway * s));
-    const show = unit(1 + 3.24 * z + 1.76 * x * s + reach * 3);
+    const tap = lead ? strike : drag;
+    const punch = lead ? hit : drag;
+    const liftPaw = max(lead ? paw : 0, stretch, lift * .66 * (1 - strike), climb * (.7 + .3 * sway * s));
+    const open = max(liftPaw, tap);
+    const show = max(unit(1 + 3.24 * z + 1.76 * x * s), unit(open * 3.6));
     const armX = center + s * (5.2 + 1.64 * travel + 1.07 * p.purr) * (1 - .58 * x * x)
       + 2.74 * x - 2.74 * x * sway * s;
     const armY = belly + .58 + 1.04 * s * sway + 1.8 * sleep
       + 3.85 * curl + 1.93 * travel + .74 * p.purr;
-    const extend = reach * (2 - reach);
-    const handX = armX + (center + s * (14.12 + 1.16 * sin(time * 12)) - armX) * extend;
-    const handY = armY + (-20.8 - 3.31 * climb - armY) * reach;
-    if (lead && (p.side || s > 0)) c.anchor?.('paw', handX, handY, 0);
+    const extend = liftPaw * (2 - liftPaw);
+    const raisedX = armX + (center + s * (14.12 + 1.16 * sin(time * 12)) - armX) * extend;
+    const raisedY = armY + (-20.8 - 3.31 * climb - armY) * liftPaw - 4.74 * wind * tap;
+    const upward = max(0, -dy);
+    const cross = 8.62 * max(0, -s * dx);
+    const shoulderX = center + s * 7.18 + punch * ((1.58 + cross) * dx - s + 2.33 * s * upward);
+    const shoulderY = belly - .77 + punch * (3.05 - 4.72 * upward);
+    // Two paws straddle the target, one slightly ahead of the other.
+    const pair = p.side ? drag : 1;
+    const spread = s * (pair * (1.7 + 2.54 * Math.abs(dy)) + upward * (2.12 + 3.86 * max(0, z)));
+    const radius = min(23, max(15.5, distance));
+    const goalX = radius * dx + spread;
+    const goalY = min(1, -18 + radius * dy - s * pair * 4.32 * dx);
+    const length = max(.01, Math.hypot(goalX - shoulderX, goalY - shoulderY));
+    const ux = (goalX - shoulderX) / length, uy = (goalY - shoulderY) / length;
+    const reach = min(18.25, max(7.92, length)) - 3.06;
+    const handX = raisedX + (shoulderX + ux * reach - raisedX) * punch;
+    const handY = raisedY + (shoulderY + uy * reach - raisedY) * punch;
+    const lifted = s * (.34 + 1.88 * liftPaw - .31 * sway);
+    const turn = Math.atan2(-ux, uy) - lifted;
+    const angle = lifted + punch * Math.atan2(sin(turn), cos(turn));
+    if (lead && (p.side || s > 0)) {
+      c.anchor?.('paw', handX - 3.06 * sin(angle), handY + 3.06 * cos(angle), 0);
+    }
     if (show < .12) continue;
-    c.save();
-    if (reach > .01) {
-      const thickness = unit(6.25 * reach) * show;
+    hands.push({ handX, handY, show, angle, open });
+    if (open > .01) {
+      const thickness = unit(6.25 * open) * show;
       c.beginPath();
-      c.moveTo(center + s * 7.52, belly - .77);
-      c.quadraticCurveTo(handX - s * 1.55, belly - 1.35, handX, handY);
-      c.lineWidth = 4.57 * thickness;
+      c.moveTo(shoulderX, shoulderY);
+      const bend = (shoulderX + handX) * .5 + (1.62 + 6.3 * punch * upward) * s;
+      const elbow = (handY + shoulderY) * .5 + 3.12 + punch * (1.61 - 3.22 * dy);
+      c.quadraticCurveTo(bend, elbow, handX, handY);
+      c.lineWidth = 4.77 * thickness;
       c.stroke();
       c.strokeStyle = fur;
-      c.lineWidth = 3.02 * thickness;
+      c.lineWidth = 3.16 * thickness;
       c.stroke();
       c.strokeStyle = ink;
     }
+  }
+  // A far hand gripping the other side of the pointer still sits over
+  // the near wrist as the paws meet in front of the body.
+  for (const { handX, handY, show, angle, open } of hands) {
+    c.save();
     c.translate(handX, handY);
-    c.scale(show, show);
-    c.rotate(s * (.34 + 1.88 * reach - .31 * sway));
-    oval(c, 0, 0, 2.32, 2.9, pad, .82);
-    if (reach > .12) oval(c, 0, .54, 1.25 * reach, 1.4 * reach, mouse ? '#e76870' : '#8d422e', 0);
-    arc(c, -.58, 2.61, -.75, 2.24, -.67, 1.84, .44);
+    c.rotate(angle);
+    c.scale(show * (1 + open * .26), show);
+    mitten(c, mouse, pad, open);
     c.restore();
   }
   c.restore();

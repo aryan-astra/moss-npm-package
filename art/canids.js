@@ -30,7 +30,7 @@ function tail(c, p, fox, fur, hip, x, z, rest) {
   const beat = p.travel * sin(p.stride - .95);
   const swing = (1 - p.sleep) * (wag + .48 * beat);
   const sweep = 12.4 + 2 * p.sprint + swing * 1.8;
-  const dx = -x * sweep + z * ((fox ? 3 : 6) * swing - 12 * rest - 2.5);
+  const dx = -x * sweep + z * ((fox ? 3 : 6) * swing - 12 * rest - 2.5 + 5.46 * min(0, z));
   const dy = (fox ? -8 : -11.6) + 4 * p.sprint + 2.36 * swing + 3.5 * rest + 4.8 * p.sleep;
   const len = hypot(dx, dy);
   const w = fox ? 5.3 : 2.7;
@@ -66,42 +66,79 @@ function tail(c, p, fox, fur, hip, x, z, rest) {
   c.restore();
 }
 
-function leg(c, fur, fox, fore, far, base, foot, wave, angle, leading) {
-  const dx = foot[0] - base[0], dy = foot[1] - base[1];
+// The knee pushes forward and the elbow folds back as a planted leg shortens.
+// In the limb's local frame y runs from the shoulder to the wrist.
+function leg(c, fur, fox, fore, far, root, foot, reach, angle, leading, x) {
+  const dx = foot[0] - root[0], dy = foot[1] - root[1];
   const length = hypot(dx, dy);
-  const width = fore ? 2.38 : 3.05;
+  const width = fore ? 2.35 : 3.35;
   const socks = fox ? fur.dark : far ? '#e7cab2' : milk;
+  const fold = max(0, 1 - length / 13);
+  const bend = (fore ? -1 : 1.65) * x * fold * 2.57 - dx * reach * .13;
   c.save();
-  c.translate(...base);
+  c.translate(...root);
   c.rotate(atan2(-dx, dy));
-  if (!far && wave <= .1) oval(c, 0, 0, width, width, fur.coat);
   c.beginPath();
   c.moveTo(-width, 0);
-  c.quadraticCurveTo(-width - .25, length * .48, -2.03, length);
-  c.lineTo(2.03, length);
-  c.quadraticCurveTo(width + .25, length * .48, width, 0);
-  if (far || wave > .1) c.bezierCurveTo(width, -width * 1.4, -width, -width * 1.4, -width, 0);
-  c.fillStyle = far ? fur.shade : fur.coat;
-  c.fill();
-  c.lineWidth = .88;
-  c.stroke();
+  c.bezierCurveTo(-width - .24, length * .38, bend - 2.16, length * .47, -1.92, length);
+  c.lineTo(1.92, length);
+  c.bezierCurveTo(bend + 2.16, length * .47, width + .24, length * .38, width, 0);
+  c.bezierCurveTo(width, -width * 1.36, -width, -width * 1.36, -width, 0);
+  fill(c, far ? fur.shade : fur.coat, .88);
+  if (!far && reach < .1) {
+    // A short crease at the haunch, no heavy seam across the shoulder.
+    oval(c, 0, -.36, width + .16, width + .86, fur.coat);
+  }
+  const ankle = .42 * bend;
   c.beginPath();
-  c.moveTo(-1.73, length);
-  c.lineTo(-1.8, length * .58);
-  c.quadraticCurveTo(.12, length * .75, 1.8, length * .58);
-  c.lineTo(1.73, length);
+  c.moveTo(-1.68, length);
+  c.lineTo(ankle - 1.68, length * .62);
+  c.quadraticCurveTo(ankle, length * .76, ankle + 1.68, length * .62);
+  c.lineTo(1.68, length);
   fill(c, socks);
   c.restore();
+
   c.save();
   c.translate(...foot);
   c.rotate(angle);
   if (leading) c.anchor?.('paw', 0, 0, 0);
-  oval(c, 0, 0, 2.62, 2.07 + wave * .5, socks, .86);
-  if (wave > .05) {
-    c.globalAlpha = wave;
-    oval(c, 0, .65, 1.15, .88, '#ed8992');
-    for (const s of sides) oval(c, s * .97, -.86, .45, .56, '#ed8992');
+  c.scale(1 + .24 * reach, 1 + .5 * reach);
+  oval(c, 0, 0, 2.69, 2.13, socks, .81);
+  if (reach > .05) {
+    c.globalAlpha = reach;
+    const pads = fox ? '#ff9a8b' : '#ed8394';
+    oval(c, 0, .63, 1.32, .85, pads);
+    for (const s of [-1, 0, 1]) oval(c, s * 1.23, -1 + .35 * abs(s), .48, .54, pads);
   }
+  c.restore();
+}
+
+function body(c, hip, chest, fur, sit) {
+  const dx = chest[0] - hip[0], dy = chest[1] - hip[1];
+  const d = hypot(dx, dy) * .5, r = 6.43 + .54 * sit;
+  const up = dx / max(1, d * 2);
+  c.save();
+  c.translate(hip[0] + .5 * dx, hip[1] + .5 * dy);
+  c.rotate(atan2(dy, dx));
+  // Blend the tucked waist into the round haunch and deep chest.
+  c.beginPath();
+  c.moveTo(-d, -r);
+  c.bezierCurveTo(-.44 * d, -r + .87 - up, .48 * d, -r - .6, d, -r);
+  c.bezierCurveTo(d + 8.72, -r, d + 8.72, r, d, r);
+  c.bezierCurveTo(.42 * d, r + .46, -.48 * d, r - .87 - up, -d, r);
+  c.bezierCurveTo(-d - 8.44, r, -d - 8.44, -r, -d, -r);
+  fill(c, fur.coat, .94);
+  c.save();
+  c.scale(1, up < 0 ? -1 : 1);
+  c.globalAlpha = abs(up);
+  c.beginPath();
+  c.moveTo(-d - 4.76, 2.92);
+  c.bezierCurveTo(-d + .3, 5.15, .43 * d, 1.57, d + 4.09, 3.2);
+  c.quadraticCurveTo(d + 3.14, r - .41, d, r - .41);
+  c.bezierCurveTo(.42 * d, r, -.48 * d, r - 1.36 - abs(up), -d, r - .41);
+  c.quadraticCurveTo(-d - 3.51, r - .65, -d - 4.76, 2.92);
+  fill(c, fur.shade);
+  c.restore();
   c.restore();
 }
 
@@ -156,12 +193,12 @@ function ear(c, p, s, fox, fur, x, z) {
 }
 
 function eye(c, p, iris, fur, fox, s, yaw) {
-  const angle = yaw - s * .46;
+  const angle = yaw - s * .49;
   const depth = sin(angle);
   if (depth <= .01) return;
   const height = max(0, 1 - max(p.blink, p.sleep * 1.96, p.purr * 3, p.stretch * 1.55));
   c.save();
-  c.translate(8.21 * cos(angle) + .34 * p.gazeX, -.19 - depth * .46 + .55 * p.gazeY);
+  c.translate((8.15 - 1.31 * cos(yaw) ** 2) * cos(angle) + .36 * p.gazeX, -.4 - depth * .36 + .62 * p.gazeY);
   c.scale(sqrt(depth), 1);
   if (iris) oval(c, s * .82, 2.87, 1.49, .73, '#fa8690');
   if (!fox) oval(c, -.18 * s, -3.28 + p.purr * .6, 1.06, .55, milk);
@@ -202,13 +239,13 @@ function muzzle(c, p, fox, x, z) {
   const show = min(1, 2 * (z + .51));
   const pant = max(p.purr, .8 * p.paw, p.travel * (.82 + .18 * sin(12 * p.time))) * (1 - p.sleep);
   c.save();
-  c.translate(x * (7.15 + 1.21 * x * x), 3.85 + .86 * p.gazeY);
-  c.scale(show * (1 - .33 * x * x), show);
+  c.translate(x * (7.05 + 2.31 * x * x), 3.57 + .86 * p.gazeY);
+  c.scale(show * (1 - .11 * x * x), show * (1 - .13 * x * x));
   const w = fox ? 4.05 : 5.04;
   const rim = .89 * max(0, 2.12 * x * x - 1.12);
   oval(c, 0, 0, w, 3.13, milk, rim);
-  oval(c, -.93 * x, -.22 * rim, w, 3.13, milk);
-  c.translate(x * 1.6, 0);
+  oval(c, -2 * x, -.22 * rim, w, 3.13, milk);
+  c.translate(x * (fox ? 2.45 : 2.61), -.21 * x * x);
   if (pant > .05 && !fox) {
     c.save();
     c.translate(0, .64);
@@ -242,7 +279,8 @@ function face(c, p, fox, fur, iris, head, yaw, nod) {
   c.save();
   c.translate(...head);
   c.rotate(nod);
-  if (iris) c.scale(1.07, 1.07);
+  const scale = (iris ? 1.07 : 1) * (1 - .09 * x * x * (1 - p.sit));
+  c.scale(scale, scale);
   c.anchor?.('head', 0, 0, 9.8);
   for (const s of sides) if (fox || s * x > .22) ear(c, p, s, fox, fur, x, z);
   c.beginPath();
@@ -269,7 +307,7 @@ function face(c, p, fox, fur, iris, head, yaw, nod) {
       c.moveTo(-9.99, 3.45);
       c.lineTo(-8.38, 3.14);
       c.lineTo(-10.38, 1.13);
-      c.quadraticCurveTo(-6.51, 1.75, x * 7, 3.93);
+      c.quadraticCurveTo(-6.51, 1.65, x * 6.6, 3.63);
       c.quadraticCurveTo(6.51, 1.75, 10.38, 1.13);
       c.lineTo(8.38, 3.14);
       c.lineTo(9.99, 3.45);
@@ -330,12 +368,45 @@ function collar(c, p, fox, iris, neck, x, z, sway) {
   }
   c.restore();
 }
+// Reach in screen space once a paw leaves the ground. A far foreleg then
+// clears the chest even when the body turns away from the viewer.
+function swat(p, foot, root, side, weight, aimX, aimY, show) {
+  const lift = sin(PI * weight);
+  const tracking = !!(p.aimX || p.aimY);
+  const press = tracking ? p.attack ?? weight : weight;
+  const touch = show ? 0 : max(press, p.drag);
+  const both = p.drag > .05 || !p.side;
+  const out = side * (11.56 + 2.62 * lift) + 2.27 * aimX;
+  const up = -13.1 + side * 1.6 * sin(p.time * 8);
+  const flank = min(1, max(0, (abs(aimX) - .52) * 2.75));
+  let x = root[0] + 13.34 * aimX * flank + side * (10.63 - 9.32 * flank);
+  let y = root[1] - .83 + 2.94 * aimY + flank * (2.52 - side * 3.7 * aimX);
+  if (tracking) {
+    x = p.aimX + side * (both ? 3.48 : 0);
+    y = p.aimY - 18;
+  }
+  // Limit the extension at the shoulder and keep the entire pad in frame.
+  const scale = min(1, 15.2 / max(1, hypot(x - root[0], y - root[1])));
+  x = root[0] + scale * (x - root[0]);
+  y = root[1] + scale * (y - root[1]);
+  const limit = min(1, 25.68 / max(1, hypot(x, y + 18)));
+  x = x * limit;
+  y = (y + 18) * limit - 18;
+  foot[0] += (out + (x - out) * touch - foot[0]) * weight;
+  foot[1] += (up + (y - up) * touch - foot[1]) * weight - 4.62 * lift;
+}
+
 
 export function drawCanid(c, p, eyes, pet) {
   const fox = pet === 'ember';
   const fur = fox ? (eyes ? animeEmber : ember) : (eyes ? animePip : pip);
   const { time, stride, travel, sprint, sleep, curl, drag, paw, lift = 0, climb = 0 } = p;
   const x = cos(p.facing), z = sin(p.facing);
+  const show = p.action === 'wave' || p.action === 'dance';
+  const attack = show ? 0 : max(paw, drag);
+  const gx = p.gazeX + x * .19, gy = p.gazeY * 1.8 + z * .18;
+  const gaze = max(.46, hypot(gx, gy));
+  const aimX = gx / gaze, aimY = gy / gaze;
   const gather = max(curl, sleep);
   const bow = p.stretch * (1 - gather);
   const sit = p.sit * (1 - gather) * (1 - bow);
@@ -344,44 +415,56 @@ export function drawCanid(c, p, eyes, pet) {
   const push = run * max(0, -sin(stride * 2)) * .8 + max(0, bound) * (fox ? 3.2 : 2.5);
   const bounce = push + (p.side ? 0 : 1.73 * paw) + .76 * lift;
   const breath = sin(time * (fox ? 2.41 : 2.8)) * .35;
-  const spine = 1 + .14 * bound - .62 * sit - .71 * curl - .23 * sleep;
+  const spine = 1 + .12 * bound - .62 * sit - .71 * curl - .23 * sleep;
   const project = (along, across, up) => [
     along * x - across * z,
     .21 * (along * z + across * x) - up - bounce,
   ];
-  const hip = project(-5.58 * spine, 0, 11.61 + 1.36 * sprint * cos(stride)
+  const hip = project(-6.27 * spine, 0, 11.61 + 1.36 * sprint * cos(stride)
     - 4.44 * sit - 5.35 * gather + 1.73 * bow);
-  const chest = project(4.15 * spine, .45 * swing, 12.52 + breath
+  const chest = project(5.2 * spine, .45 * swing, 12.52 + breath
     - 5.13 * gather - 3.93 * bow + 1.27 * sit - 1.07 * bound);
-  const head = project(8.63 * spine + 1.4 * bow, .76 * swing, 23.73 + breath
+  const head = project(10.47 * spine + 1.4 * bow, .76 * swing, 23.73 + breath
     - 1.85 * sprint - 13.9 * gather - 8 * bow + .94 * sit + .58 * paw + .25 * climb);
+  // As the shoulder follows the paw, the muzzle dips and the hind feet brace.
+  const lean = attack * (2.42 * aimX + .73 * p.side);
+  chest[0] += lean;
+  chest[1] += attack * (1.4 + 1.25 * aimY);
+  head[0] += lean;
+  head[1] += attack * (1.86 + 1.36 * aimY) + x * x * (1 - sit) * (1 - gather) * 2.24;
   // Cushion the top of a leap so the fox's raised ears can still tumble freely.
   if (fox && head[1] < -25) head[1] = -25 - 1.22 * Math.tanh((-head[1] - 25) / 1.22);
   const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + .54 * sit * x;
-  const nod = p.tilt + .08 * swing + x * (.06 * sprint + .19 * bow + .15 * drag) + .21 * sleep;
+  const nod = p.tilt + .08 * swing + x * (.06 * sprint + .19 * bow + .09 * drag) + .21 * sleep + .05 * lean;
 
-  function paws(far) {
+  function paws(layer) {
     for (const fore of [false, true]) {
       for (const s of sides) {
-        const wave = fore && (p.side === 0 || s === -p.side) ? paw : 0;
-        const near = (fore ? z : -z) * .68 + s * x;
-        if ((near < 0 && wave < .05) !== far) continue;
-        // The rear pair catches up during a bound, then reaches past
-        // the front pair on the next compression.
-        const phase = stride + (s < 0 ? PI - sprint * 2.75 : 0)
-          + (fore ? PI * (.92 - .19 * sprint) : 0);
-        const reach = cos(phase) * run * (4.35 + sprint * (fox ? 3.44 : 2.51));
-        const liftFoot = max(0, -sin(phase)) * run * (3.22 + 1.74 * sprint);
-        const spread = s * (3.39 + wave * 6.73 + drag * 1.8 + sit * (fore ? .23 : 2.92));
-        const advance = (fore ? 5.1 : -5.45) * spine + reach + (fore ? 5.7 * bow : 0)
-          + (fore ? 1 : -1) * (3.42 * drag + 2.28 * lift);
-        const foot = project(advance + wave * 5.4, spread,
-          2.46 + liftFoot + 12.62 * wave + 4.18 * curl + 1.26 * lift + (fore ? climb * 4 : 0));
+        const side = z < 0 ? s : -s;
+        const leading = fore && side === (p.side || 1);
+        const active = fore ? max(drag, leading || !p.side ? paw : 0) : 0;
+        const far = (fore ? z : -z) * .68 + s * x < 0;
+        const order = active > .05 ? 2 : far ? 0 : 1;
+        if (order !== layer) continue;
+        // Diagonal pairs trot together. In a gallop the paws gather
+        // under the hips, then separate as the spine extends.
+        const delay = s > 0 ? 0 : PI;
+        const phase = stride + delay + (fore ? 0 : PI + .16)
+          + sprint * (delay - PI * .5 - .28 * s);
+        const step = cos(phase);
+        const airborne = max(0, -sin(phase));
+        const reach = step * run * (4.5 + sprint * (fox ? 3.25 : 2.3));
+        const liftFoot = airborne * run * (3.22 + 1.64 * sprint);
+        const spread = s * (3.53 + sit * (fore ? .15 : 2.92));
+        const advance = (fore ? 6.05 : -5.94) * spine + reach + (fore ? 5.7 * bow : 0)
+          + (fore ? 1 : -1) * (1.56 * drag + 2.28 * lift);
+        const foot = project(advance, spread, 2.46 + liftFoot + 4.18 * curl
+          + 1.26 * lift + (fore ? climb * 4 : 0));
         const base = fore ? chest : hip;
-        const root = [base[0] - 3 * s * z, base[1] + 2.91 + s * x * .72];
-        const pitch = -.08 * x * reach - .37 * wave * s + .14 * drag * s;
-        const leading = fore && s === (p.side ? -p.side : 1);
-        leg(c, fur, fox, fore, far, root, foot, wave, pitch, leading);
+        const root = [base[0] - 3 * s * z, base[1] + 1.36 + s * x * .69];
+        if (active) swat(p, foot, root, side, active, aimX, aimY, show);
+        const pitch = -.047 * x * reach + active * (.48 * side + .62 * aimX);
+        leg(c, fur, fox, fore, !layer, root, foot, active, pitch, leading, x);
       }
     }
   }
@@ -391,13 +474,8 @@ export function drawCanid(c, p, eyes, pet) {
   c.lineCap = c.lineJoin = 'round';
   c.scale(1 - .22 * curl, 1 - .22 * curl);
   if (z >= -.48) tail(c, p, fox, fur, hip, x, z, sit + gather);
-  paws(true);
-  c.save();
-  const dx = chest[0] - hip[0], dy = chest[1] - hip[1];
-  c.translate(hip[0] + .5 * dx, hip[1] + .5 * dy);
-  c.rotate(atan2(dy, dx));
-  oval(c, 0, 0, 6.84 + .53 * hypot(dx, dy), 6.86 + .6 * sit, fur.coat, .95);
-  c.restore();
+  paws(0);
+  body(c, hip, chest, fur, sit);
   if (z > -.5) {
     c.save();
     c.translate(chest[0] + 2.36 * x, chest[1]);
@@ -409,10 +487,11 @@ export function drawCanid(c, p, eyes, pet) {
     fill(c, milk);
     c.restore();
   }
-  paws(false);
+  paws(1);
   const neck = [chest[0] + .53 * (head[0] - chest[0]), chest[1] - 1.2 - sit];
   collar(c, p, fox, eyes, neck, x, z, swing);
   face(c, p, fox, fur, eyes, head, yaw, nod);
   if (z < -.48) tail(c, p, fox, fur, hip, x, z, sit + gather);
+  if (paw > .05 || drag > .05) paws(2);
   c.restore();
 }
