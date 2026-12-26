@@ -265,7 +265,9 @@ function ear(c, p, s, fur, x, z) {
     fill(c, tint(fur.name === 'pug' ? '#916963' : '#e58f4e', earColor, fur.dark));
   } else {
     const wrap = sin(PI * min(1, max(0, s * x) / .52));
-    c.translate(s * (5.44 + 2.45 * abs(z) + 1.76 * wrap) - 2.34 * x, -5.45);
+    // In profile, keep an enlarged far ear behind the cheek during a bow.
+    const tuck = 10 * max(0, earSize - 1) * max(0, s * x);
+    c.translate(s * (5.44 + 2.45 * abs(z) + 1.76 * wrap - tuck) - 2.34 * x, -5.45);
     c.scale(s * earSize * (.97 - .12 * abs(z)) * (fur.name === 'retriever' ? 1.22 : 1),
       earSize * (fur.name === 'dachshund' ? 1.34 : fur.name === 'retriever' ? .91 : 1));
     c.rotate(-.18 - .17 * flick - .16 * p.purr - .32 * p.drag
