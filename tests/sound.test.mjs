@@ -52,3 +52,37 @@ test('paws leave the voice playing, fast clicks coalesce and mute clears all tra
   player.play('midnight', 'left');
   assert.equal(played.length, 3);
 });
+
+test('a new movement replaces the pending landing and a bat can immediately follow a toss', t => {
+  const played = listen(t);
+  const player = createSounds();
+  for (const cue of ['jump', 'throw', 'pat', 'left', 'roll', 'bat']) player.play('midnight', cue);
+  assert.equal(played.length, 6);
+  assert.deepEqual(played.map(a => !!a.stopped), [true, true, false, false, false, false]);
+});
+
+test('a browser autoplay denial cannot block the next real interaction', async t => {
+  const played = listen(t);
+  const player = createSounds();
+  const play = t.mock.method(globalThis.Audio.prototype, 'play');
+  play.mock.mockImplementationOnce(() => Promise.reject(new DOMException('Autoplay', 'NotAllowedError')));
+  player.play('midnight', 'wave');
+  await Promise.resolve();
+  assert.equal(played.length, 0);
+  player.play('midnight', 'speak');
+  assert.equal(played.length, 1);
+  assert.ok(played[0].url.pathname.endsWith('/mrow.mp3'));
+});
+
+test('three successive pats vary the chirrup and purr', t => {
+  const played = listen(t);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const player = createSounds();
+  for (let i = 0; i < 3; i++) {
+    player.play('midnight', 'pat');
+    now += 2000;
+  }
+  assert.equal(new Set(played.map(a => a.url.href)).size, 3);
+  for (const clip of played) assert.ok(statSync(clip.url).size > 500);
+});
