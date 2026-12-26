@@ -86,6 +86,8 @@ function face(c, p, iris, pet, yaw, radius, color) {
   const turn = cos(yaw), front = sin(yaw);
   const bean = pet === 'moss', rabbit = pet === 'clover';
   const happy = max(p.purr, p.stretch);
+  const speak = p.action === 'speak' || p.action === 'yawn';
+  const voice = speak ? .55 + .45 * sin(p.time * 14) : 0;
   const lid = clamp(max(p.blink, p.sleep * 1.65, happy * 2.1));
   const breath = sin(p.time * 3);
   c.save();
@@ -118,7 +120,7 @@ function face(c, p, iris, pet, yaw, radius, color) {
         c.scale(bean ? 2.17 : 2.39, bean ? 2.55 : 2.82);
         iris(c, p, color);
       } else {
-        oval(c, 0, 0, 1.46, 1.86, ink);
+        oval(c, 0, 0, 1.54, 1.92 + .24 * p.paw, ink);
         oval(c, -.44, -.65, .54, .54, '#fff');
         oval(c, .42, .86, .25, .25, '#f9dad4');
       }
@@ -130,7 +132,11 @@ function face(c, p, iris, pet, yaw, radius, color) {
     c.save();
     c.translate(turn * (radius + (rabbit ? -.43 : 1.04)), 1.9 + .12 * breath);
     c.scale(show, 1);
-    if (rabbit) {
+    if (speak || (p.stretch > .48 && !p.purr)) {
+      const open = max(.4, voice, .9 * p.stretch);
+      oval(c, 0, .46, 1.08 + .35 * open, 1.76 * open, ink, .48);
+      oval(c, -.09, .46 + .77 * open, .78, .59 * open, '#ff98a2');
+    } else if (rabbit) {
       const sniff = max(0, sin(2.35 * p.time)) ** 6 * sin(22 * p.time) * (1 - p.sleep);
       c.translate(0, .31 * sniff);
       for (const s of sides) curve(c, 0, .2, .86 * s, 1.75, s * 1.87, .49);
@@ -162,24 +168,27 @@ export function hop(p, stance) {
   return { load, air, rise: sin(tau * t) * air, lift: p.lift || 0 };
 }
 
-function sprout(c, p, turn) {
+function sprout(c, p, turn, air, load) {
   const swing = sin(p.stride - .7) * p.travel;
-  const flick = sin(2.5 * p.time) * .1;
+  const flick = sin(2.5 * p.time) * .1 + .21 * (p.turn || 0);
   c.save();
   c.translate(-turn * 1.8, -12.61);
   c.scale(1, 1 - .12 * p.travel - .12 * p.drag);
-  c.rotate(.21 * swing - .41 * turn * p.travel + flick - .72 * p.sleep - .54 * p.curl);
-  curve(c, 0, .6, .16, -1.4, -.32, -2.96, 1.15);
-  c.translate(-.32, -2.48);
+  c.rotate(.27 * swing - .52 * turn * p.travel + flick - .62 * p.sleep - .54 * p.curl);
+  const bend = -.32 - turn * (1.21 * air + .91 * (p.push || 0)) - .81 * p.sleep;
+  curve(c, 0, .6, .16, -1.4, bend, -3.16, 1.21);
+  c.translate(bend, -2.94);
   for (const s of sides) {
     c.save();
-    c.scale(s, 1);
-    c.rotate(-.54 - s * .27 + .21 * swing - .12 * s * flick + .33 * p.sleep);
+    c.scale(s * (1 - .2 * max(0, turn * s)), 1);
+    const flutter = sin(p.stride - 1.35 + .32 * s) * p.travel;
+    c.rotate(-.49 - s * .22 + .29 * flutter - .52 * s * flick + .34 * load
+      - .25 * (p.jump || 0) + .33 * p.sleep + .18 * p.purr * sin(13 * p.time + s));
     c.beginPath();
     c.moveTo(0, 0);
     c.bezierCurveTo(1.65, -4.08, 6.48, -4.53, 10.55, -.77);
     c.bezierCurveTo(8, 2.61, 3.72, 3.4, 0, 0);
-    fill(c, '#b5dc4c');
+    fill(c, glaze(c, -3.5, 2.6, '#effc89', '#b5dc4c', '#71a238'));
     curve(c, .1, .03, 4.04, -1.55, 7.75, -.8, .58, '#688d31');
     curve(c, 3, -1.74, 4.4, -2.76, 6.65, -2.11, .58, '#f5ff9d');
     c.restore();
@@ -224,7 +233,7 @@ function forearm(c, s, rootX, rootY, tip, bean, contact) {
   if (contact) c.anchor?.('paw', 0, 0, 0);
   const w = bean ? 3.46 : 2.94 + .55 * reach;
   const h = bean ? 3.19 : 2.54 + .57 * reach;
-  oval(c, 0, 0, w, h, color, .84);
+  oval(c, 0, 0, w, h, glaze(c, -h, h, '#fffdf0', color, bean ? '#f8c384' : shade), .84);
   if (bean) {
     oval(c, -.7, -1.23, 1.23, .71, '#fffada');
     if (reach) {
@@ -246,18 +255,22 @@ function moss(c, p, iris) {
   const yaw = g.yaw + .22 * cos(g.yaw);
   const turn = cos(yaw), front = sin(yaw);
   const sway = sin(p.stride) * travel;
-  const height = 1 + .021 * sin(p.time * 2.7) - .055 * sit - .27 * sleep - .21 * load
-    + .094 * rise + .073 * stretch + .083 * drag - .085 * purr - .14 * curl - .072 * g.hit;
-  const jump = max((4.38 + 1.82 * sprint) * air, 1.8 * lift, curl * 5);
-  const centerX = .92 * sway * front + purr * sin(p.time * 9) + 1.71 * g.lean;
+  const tuck = p.jump || 0;
+  const sniff = max(0, sin(p.time * 1.46)) ** 13 * sit * (1 - sleep);
+  const height = max(.52, 1 + .028 * sin(p.time * 2.7) - .055 * sit - .27 * sleep - .24 * load
+    + .094 * rise + .073 * stretch + .083 * drag - .085 * purr - .14 * curl - .072 * g.hit
+    + .059 * sniff + .088 * tuck);
+  const jump = max((4.64 + 2.27 * sprint) * air, 1.8 * lift, curl * 5);
+  const centerX = 1.46 * sway * front + purr * sin(p.time * 9) + 1.71 * g.lean + turn * 1.21 * rise;
   const centerY = -13.1 * height - jump - .92 * g.wind;
-  const tilt = p.tilt * .6 + .1 * sway + .11 * turn * travel + .12 * sin(p.time * 7) * drag + .11 * g.lean;
+  const tilt = p.tilt * .6 + .1 * sway + turn * (.13 * travel - .18 * rise + .13 * (p.push || 0))
+    + .12 * sin(p.time * 7) * drag + .11 * g.lean - .15 * sniff;
   c.save();
   c.translate(centerX, centerY);
   c.rotate(tilt);
   c.scale(1 / sqrt(height), height);
   c.anchor?.('head', 0, 0, 12.7);
-  sprout(c, p, turn);
+  sprout(c, p, turn, air, load);
   // Overlapping cushions of moss frame the cream face.
   c.beginPath();
   c.moveTo(-13.45, 4.44);
@@ -274,7 +287,9 @@ function moss(c, p, iris) {
   c.quadraticCurveTo(.29, 14, -3.94, 12.35);
   c.quadraticCurveTo(-8.64, 12.56, -10.44, 9.3);
   c.quadraticCurveTo(-13.84, 8.56, -13.45, 4.44);
-  fill(c, iris ? '#9acd51' : '#a6bd4c');
+  const base = iris ? '#9acd51' : '#a6bd4c';
+  const shade = iris ? '#68a449' : '#809639';
+  fill(c, glaze(c, -13, 13, iris ? '#ddf87a' : '#d9ec71', base, shade));
   c.beginPath();
   c.moveTo(-13.31, -2);
   c.quadraticCurveTo(-10.18, -1.24, -10.87, 1.7);
@@ -282,12 +297,23 @@ function moss(c, p, iris) {
   c.quadraticCurveTo(-1.09, 4.59, 1.38, 7.98);
   c.quadraticCurveTo(9.29, 9.87, 13.11, 4.75);
   c.bezierCurveTo(10.5, 14.57, -14.84, 15.63, -13.31, -2);
-  fill(c, iris ? '#68a449' : '#809639', 0);
+  fill(c, glaze(c, 0, 13, base, shade, iris ? '#4b8442' : '#647734'), 0);
   curve(c, -8.68, -7.54, -7.71, -9.09, -5.42, -8.35, .94, '#d7e977');
   curve(c, -5.42, -8.35, -4.16, -11.17, -1.05, -10.2, 1, '#d7e977');
   for (const s of sides) {
     oval(c, s * 11.6, -3.11, 1.27, .78, '#d8ea83', 0, .49 * s);
     oval(c, s * 10.03, -4.88, .53, .53, '#e9f694');
+    const exposed = clamp(.34 + .97 * (-front - s * turn));
+    if (exposed) {
+      c.save();
+      c.translate(7.24 * s + 1.96 * turn, .11 + s * 2.91);
+      c.scale(exposed, exposed);
+      curve(c, -2.17, 1.3, -2, -.09, -.38, .1, .89, '#739137');
+      curve(c, -.38, .1, .81, -1.69, 2.09, -.52, .89, '#739137');
+      oval(c, -1.04, -1.04, .81, .54, '#e5f594', 0, -.4);
+      oval(c, 1.56, -2.37, .49, .49, '#edfb94');
+      c.restore();
+    }
   }
 
   const show = min(clamp(.53 + 1.05 * front), (13.23 - 7.17 * abs(turn)) / 10.45);
@@ -300,7 +326,7 @@ function moss(c, p, iris) {
     c.bezierCurveTo(5.35, -8.7, 10.81, -4.57, 10.41, .49);
     c.bezierCurveTo(10.92, 10.28, -10.95, 10.51, -10.44, .35);
     c.bezierCurveTo(-10.87, -4.28, -5.58, -8.7, 0, -7.77);
-    fill(c, cream, 0);
+    fill(c, glaze(c, -8, 8, '#fffbe0', cream, '#ffd89c'), 0);
     c.restore();
     c.save();
     c.translate(0, 1.18);
@@ -310,6 +336,7 @@ function moss(c, p, iris) {
   if (iris && front > -.72) {
     c.save();
     c.translate(-6.45 + turn * 4.66, -6.51);
+    c.rotate(.17 * sway + .12 * sin(p.time * 2.72));
     const size = clamp((front + .72) * 2);
     c.scale(size, sqrt(size));
     daisy(c, 0, 0);
@@ -318,10 +345,12 @@ function moss(c, p, iris) {
   c.restore();
   for (const s of g.order) {
     const home = 6.18 * s * (.22 + .78 * front) + (8.74 - 3.32 * front) * turn;
-    const u = (mix(home, 14.4 * s, stretch * .81) + s * 1.14 * purr) / sqrt(height);
-    const v = (8.79 - 8.98 * stretch + 1.22 * sway - 2.24 * purr) * height;
+    const u = (mix(home, 14.4 * s, stretch * .81) + s * (1.14 * purr + 2.56 * air
+      + 1.81 * tuck + 1.38 * load) - turn * (.91 * rise + 2.26 * air)) / sqrt(height);
+    const v = (9.58 - 8.98 * stretch - 3.43 * air - 2.61 * tuck + 1.08 * s * sway
+      - 2.24 * purr - 1.26 * sniff) * height;
     const px = centerX + cos(tilt) * u - sin(tilt) * v;
-    const py = centerY + sin(tilt) * u + cos(tilt) * v;
+    const py = min(-2.63, centerY + sin(tilt) * u + cos(tilt) * v);
     const tip = hand(p, g, s, px, py, 20.42);
     // Keep a downward press tucked against the lower rim.
     tip.y = min(tip.y, -.94);
@@ -338,8 +367,12 @@ function moss(c, p, iris) {
       forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip, true, true);
     } else {
       if (!p.attack) c.anchor?.('paw', px, py, 0);
-      oval(c, px, py, 3.46 * visible, 3.19 * sqrt(visible), cream, .81, tilt);
-      oval(c, px - .7, py - 1.23, 1.23 * visible, .71, '#fffada');
+      c.translate(px, py);
+      const h = (3.19 - .61 * load) * sqrt(visible);
+      c.anchor?.('foot', 0, h, visible * clamp(1 + .52 * (py + h)) * (1 - tuck));
+      oval(c, 0, 0, (3.46 + .48 * load) * visible, h,
+        glaze(c, -3, 3, '#fffdf0', cream, '#f8c384'), .81, tilt);
+      oval(c, -.7, -1.23, 1.23 * visible, .71, '#fffada');
     }
     c.restore();
   }
