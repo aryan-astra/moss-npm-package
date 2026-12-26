@@ -51,7 +51,19 @@ export function createPainter(canvas) {
   const c = canvas.getContext('2d');
   const sprite = stamp.getContext('2d');
 
+  // Measure the same painted contact used by the desktop. Transforming
+  // the fingertip here includes any local bend, rotation or projection.
+  let contact;
+  sprite.anchor = (kind, x, y) => {
+    if (kind !== 'paw' || !contact) return;
+    const m = sprite.getTransform();
+    contact.x += m.a * x + m.c * y + m.e;
+    contact.y += m.b * x + m.d * y + m.f;
+    contact.count++;
+  };
+
   return (pet, p, variant) => {
+    contact = p.attack > 0 ? { x: 0, y: 0, count: 0 } : null;
     const { width, height } = canvas;
     if (!width || !height) return;
     if (stamp.width !== width || stamp.height !== height) {
@@ -95,5 +107,11 @@ export function createPainter(canvas) {
     c.restore();
     reaction(c, p);
     c.restore();
+    if (contact?.count) {
+      return {
+        x: (contact.x / contact.count - center) / scale,
+        y: (contact.y / contact.count - (feet - 18 * scale)) / scale,
+      };
+    }
   };
 }

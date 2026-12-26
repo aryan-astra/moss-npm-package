@@ -424,8 +424,8 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (this.#toy?.active) this.#toy.step(dt, this.#x, this.#y, !this.#action);
     const gait = !paused && !this.#action && !reduced && this.#target && this.#move(dt * this.#speed);
     if (gait) this.#age = 0;
-    const pose = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
-    const duration = clips[pose];
+    const action = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
+    const duration = clips[action];
     if (reduced) {
       this.#model.reset();
       if (this.#action) {
@@ -433,13 +433,24 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
         this.#age = Number.isFinite(duration) ? duration / 2 : 0;
         this.#pose(0);
         this.#age = age;
-        if (pose === 'sleep') this.#model.pose.sleep = 1;
+        if (action === 'sleep') this.#model.pose.sleep = 1;
       }
     } else this.#pose(dt);
 
     const inset = this.#size * .825;
-    this.#canvas.style.transform = `translate3d(${this.#x - inset}px,${this.#y - inset}px,0)`;
-    this.#painter(this.#live.pet, this.#model.pose, this.#live.variant);
+    const pose = this.#model.pose;
+    const hit = this.#painter(this.#live.pet, pose, this.#live.variant);
+    let x = this.#x, y = this.#y;
+    if (hit && !reduced) {
+      // A small follow-through closes the gap on high swats without
+      // stretching a limb. Never move the logical target or chase the hand.
+      const dx = pose.aimX - hit.x, dy = pose.aimY - hit.y;
+      const weight = pose.attack ** 2 * this.#size * 1.65 / 69;
+      const lean = weight * Math.min(1, 10 / Math.max(.01, Math.hypot(dx, dy)));
+      x = clamp(x + lean * dx, this.#size * .74, this.#width - this.#size * .74);
+      y = clamp(y + lean * dy, this.#size * .68, this.#height - this.#size * .65);
+    }
+    this.#canvas.style.transform = `translate3d(${x - inset}px,${y - inset}px,0)`;
 
     if (paused || (reduced && !Number.isFinite(duration))) return;
     if (gait || this.#toy?.active || (!reduced &&
