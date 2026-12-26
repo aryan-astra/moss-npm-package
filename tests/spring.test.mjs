@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMotion } from '../art/motion.js';
 import { drawSpring, hop } from '../art/spring.js';
+import { drawWetland } from '../art/wetlands.js';
 
 // The painter averages all paw anchors. A resting foot included in a swat
 // shifts the apparent point of contact halfway back toward the pet.
@@ -32,12 +33,13 @@ function contacts(draw, name, pose) {
   return points;
 }
 
-for (const name of ['moss', 'inky', 'clover']) {
+for (const name of ['moss', 'inky', 'clover', 'frog', 'axolotl']) {
+  const draw = name === 'frog' || name === 'axolotl' ? drawWetland : drawSpring;
   test(name + ' reaches the cursor with the selected hand or the center of a grip', () => {
     for (const side of [-1, 0, 1]) {
       for (const [aimX, aimY] of [[18, 0], [-18, 0], [0, -18], [11, -14]]) {
         const p = { ...createMotion().pose, side, aimX, aimY, attack: 1, paw: 1, drag: side ? 0 : 1 };
-        const points = contacts(drawSpring, name, p);
+        const points = contacts(draw, name, p);
         assert.equal(points.length, side ? 1 : 2);
         const average = k => points.reduce((sum, point) => sum + point[k], 0) / points.length;
         assert.ok(Math.hypot(average(0) - aimX, average(1) + 18 - aimY) < .01);
