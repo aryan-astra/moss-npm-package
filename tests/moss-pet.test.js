@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { drawCompanion, petNames } from '../art/companions.js';
+import { createMotion } from '../art/motion.js';
 import { test } from 'node:test';
 
 test('server-side import exposes the pet controls without a DOM', async () => {
@@ -8,34 +9,57 @@ test('server-side import exposes the pet controls without a DOM', async () => {
     assert.equal(typeof MossPet.prototype[method], 'function', method);
   }
   for (const attribute of [
-    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base', 'yarn', 'sound', 'home-y',
+    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'yarn', 'sound', 'home-y',
   ]) {
     assert.ok(MossPet.observedAttributes.includes(attribute), attribute);
   }
 });
 
 const pets = [
-  'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
+  'ducky', 'midnight', 'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
   'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
 ];
 
-for (const variant of ['original', 'anime']) {
-  test(`every ${variant} pet has a transparent 8 × 8 WebP sprite sheet`, () => {
-    for (const pet of pets) {
-      const name = `${pet}-${variant}.webp`;
-      const url = import.meta.resolve(`@aryan-astra/moss-pet/assets/${name}`);
-      const sheet = readFileSync(new URL(url));
-      assert.equal(sheet.toString('latin1', 0, 4), 'RIFF', name);
-      assert.equal(sheet.readUInt32LE(4), sheet.length - 8, name);
-      assert.equal(sheet.toString('latin1', 8, 16), 'WEBPVP8X', name);
-      assert.equal(sheet.readUInt32LE(16), 10, name);
-      assert.ok(sheet[20] & 0x10, `${name} lacks transparency`);
-
-      // VP8X stores each canvas dimension minus one in three little-endian bytes.
-      const width = sheet.readUIntLE(24, 3) + 1;
-      const height = sheet.readUIntLE(27, 3) + 1;
-      assert.equal(width, 8 * 192, name);
-      assert.equal(height, width, name);
+test('every pet draws continuous paths in both styles without a DOM or sprite sheet', () => {
+  assert.deepEqual([...petNames].sort(), pets.sort());
+  const recorder = () => {
+    const path = [];
+    let depth = 0;
+    const gradient = { addColorStop() {} };
+    const c = new Proxy({}, {
+      get(_, op) {
+        if (op === 'createLinearGradient') return () => gradient;
+        if (op === 'globalAlpha') return 1;
+        if (op === 'drawImage') throw Error('unexpected raster image');
+        return (...args) => {
+          if (op === 'save') depth++;
+          if (op === 'restore') depth--;
+          if (depth < 0 || args.some(x => typeof x === 'number' && !Number.isFinite(x)))
+            throw Error('invalid canvas state or geometry at ' + String(op));
+          path.push(op,...args);
+        };
+      },
+    });
+    return { c, result() { assert.equal(depth,0); assert.ok(path.includes('fill')); return path; } };
+  };
+  for (const name of pets) {
+    const scene = createMotion();
+    const frame = variant => {
+      const rec = recorder();
+      drawCompanion(rec.c, scene.pose, name, variant);
+      return rec.result();
+    };
+    assert.notDeepEqual(frame('original'),frame('anime'), name + ' styles');
+    for (const variant of ['original','anime']) {
+      let last = frame(variant);
+      for (let i = 0; i < 32; i++) {
+        const angle = i / 16 * Math.PI;
+        scene.step(1/120,{ vx:280*Math.cos(angle),vy:280*Math.sin(angle),dx:40,dy:22,
+          size:85,speed:1,action:null,age:0,pressed:false,dragging:false,side:1 });
+        const next = frame(variant);
+        assert.notDeepEqual(next,last,name + ' repeated a moving pose');
+        last = next;
+      }
     }
-  });
-}
+  }
+});

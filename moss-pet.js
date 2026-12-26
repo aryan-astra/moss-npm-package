@@ -2,28 +2,20 @@ import { createMotion } from './art/motion.js';
 import { createPainter } from './art/paint.js';
 import { createYarn } from './art/yarn.js';
 
-const livePets = new Set(['ducky', 'midnight']);
-const pets = new Set([
-  'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
-  'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
-]);
+import { petNames } from './art/companions.js';
 
-// Sheet row, seconds per cycle, number of cycles before resuming the chase.
+// A gesture is timed in seconds. Continuous body motion is driven at display
+// cadence, independent of the pose duration and pointer sampling frequency.
 const clips = {
-  roll: [0, .65, 1],
-  idle: [0, 2.4, Infinity],
-  pat: [3, 1.2, 1],
-  wave: [4, 1.45, 1],
-  sleep: [5, 2.8, Infinity],
-  dizzy: [6, 1.25, 2],
-  dance: [7, 1.05, 3],
+  roll: .65, idle: Infinity, pat: 1.2, wave: 1.45, sleep: Infinity,
+  dizzy: 2.5, dance: 3.15,
 };
 const controls = 'a[href],button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]';
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 
 export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   static observedAttributes = [
-    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base',
+    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion',
     'yarn', 'sound', 'home-y',
   ];
 
@@ -41,12 +33,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #intersection;
   #motion;
   #visible = true;
-  #pending;
-  #sheet;
   #frame;
   #timer;
   #last;
-  #drawn;
   #width = 0;
   #height = 0;
   #size = 80;
@@ -56,7 +45,6 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #vx = 0;
   #vy = 0;
   #direction = 1;
-  #stride = 0;
   #target;
   #rub;
   #action;
@@ -98,7 +86,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#toy?.destroy();
     this.#toy = this.#press = null;
     this.#audio?.pause();
-    this.#listeners = this.#pending = this.#sheet = null;
+    this.#listeners = this.#live = null;
     this.#resize?.disconnect();
     this.#intersection?.disconnect();
     this.#stop();
@@ -106,7 +94,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
   attributeChangedCallback(name, before, after) {
     if (!this.#listeners || before === after) return;
-    if (['pet', 'variant', 'asset-base'].includes(name)) {
+    if (['pet', 'variant'].includes(name)) {
       this.#load();
     } else {
       if (name === 'mode') this.#listen();
@@ -171,7 +159,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   #load() {
-    this.#pending = this.#sheet = this.#drawn = this.#live = null;
+    this.#live = null;
     this.#model.reset();
     this.#stop();
     this.#canvas.hidden = true;
@@ -180,46 +168,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const variant = this.getAttribute('variant') ?? 'original';
     const detail = { pet, variant, src: '' };
     const fail = message => this.#emit('moss-error', { ...detail, message });
-    if ((!pets.has(pet) && !livePets.has(pet)) || !['original', 'anime'].includes(variant)) {
+    if (!petNames.includes(pet) || !['original', 'anime'].includes(variant)) {
       return fail('Unknown Moss pet or variant');
     }
-    if (livePets.has(pet)) {
-      this.#live = { pet, variant };
-      this.#painter ??= createPainter(this.#canvas);
-      this.#canvas.hidden = false;
-      this.#layout();
-      this.#emit('moss-ready', detail);
-      return;
-    }
+    this.#live = { pet, variant };
+    this.#painter ??= createPainter(this.#canvas);
+    this.#canvas.hidden = false;
     this.#layout();
-    try {
-      const base = this.getAttribute('asset-base');
-      const folder = base ? new URL(base, this.baseURI) : new URL('./assets/', import.meta.url);
-      if (!folder.pathname.endsWith('/')) folder.pathname += '/';
-      detail.src = new URL(`${pet}-${variant}.webp`, folder).href;
-    } catch {
-      return fail('Invalid Moss asset base');
-    }
-
-    const image = this.#pending = new Image();
-    image.decoding = 'async';
-    image.onload = () => {
-      if (this.#pending !== image) return;
-      this.#pending = null;
-      if (image.naturalWidth !== image.naturalHeight || image.naturalWidth % 8 !== 0) {
-        return fail('Expected an 8 by 8 Moss sprite sheet');
-      }
-      this.#sheet = image;
-      this.#canvas.hidden = false;
-      this.#restart();
-      this.#emit('moss-ready', detail);
-    };
-    image.onerror = () => {
-      if (this.#pending !== image) return;
-      this.#pending = null;
-      fail('Could not load Moss sprite sheet');
-    };
-    image.src = detail.src;
+    this.#emit('moss-ready', detail);
   }
 
   #listen() {
@@ -262,7 +218,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
   #point = event => {
     const click = event.type === 'click';
-    if ((!this.#sheet && !this.#live) || !this.#size || !this.#visible || this.hasAttribute('paused')) return;
+    if (!this.#live || !this.#size || !this.#visible || this.hasAttribute('paused')) return;
     if (click && (event.button !== 0 || (!event.detail && !event.clientX && !event.clientY))) return;
     if (!click && (event.pointerType === 'touch' || !event.isPrimary)) return;
     if (event.composedPath().some(el => el.matches?.(controls))) return;
@@ -310,7 +266,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#width = width;
     this.#height = height;
     this.#speed = this.#number('speed', 1, 0.4, 2);
-    const extent = this.#live ? 1.65 : 2.2;
+    const extent = 1.65;
     const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / extent, height / extent);
     const homeY = height * this.#number('home-y', .5, 0, 1);
     if (this.hasAttribute('yarn')) {
@@ -322,15 +278,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     }
     if (size > 0) {
       const parked = !this.#target;
-      this.#x = clamp(parked ? width / 2 : this.#x, size * this.#rim, width - size * this.#rim);
+      this.#x = clamp(parked ? width / 2 : this.#x, size * .74, width - size * .74);
       this.#y = clamp(parked ? homeY : this.#y, size * .68, height - size * .65);
       const side = size * extent;
-      const ratio = clamp(this.ownerDocument.defaultView.devicePixelRatio, this.#live ? 2 : 1, 3);
+      const ratio = clamp(this.ownerDocument.defaultView.devicePixelRatio, 2, 3);
       const pixels = Math.max(1, Math.round(side * ratio));
       const canvas = this.#canvas;
       if (pixels !== canvas.width || pixels !== canvas.height) {
         canvas.width = canvas.height = pixels;
-        this.#drawn = null;
       }
       canvas.style.width = canvas.style.height = `${side}px`;
       const hue = this.#number('hue', 0, -180, 180);
@@ -338,8 +293,6 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     }
     this.#restart();
   };
-
-  get #rim() { return this.#live ? .74 : .9; }
 
   #chase = (x, y) => {
     this.#target = { x, y };
@@ -387,13 +340,13 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#audio?.pause();
       this.#press = null;
     }
-    this.#toy?.setPaused(suspended || this.#reduced || (!this.#live && !this.#sheet));
-    if ((!this.#live && !this.#sheet) || !this.#size || hidden) return;
+    this.#toy?.setPaused(suspended || this.#reduced || !this.#live);
+    if (!this.#live || !this.#size || hidden) return;
     this.#tick(performance.now());
   };
 
   #request = () => {
-    if ((!this.#live && !this.#sheet) || this.#frame != null || !this.#listeners || !this.#visible || this.ownerDocument.hidden) return;
+    if (!this.#live || this.#frame != null || !this.#listeners || !this.#visible || this.ownerDocument.hidden) return;
     clearTimeout(this.#timer);
     this.#frame = requestAnimationFrame(this.#tick);
   };
@@ -406,7 +359,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     // Stop beside the pointer. Moving onto the pet should never push it away.
     const gap = this.#toy?.active ? size * .56 : size * .55 + 4;
     const fraction = Math.max(0, 1 - gap / Math.max(1, distance));
-    const tx = clamp(this.#x + dx * fraction, size * this.#rim, this.#width - size * this.#rim) - this.#x;
+    const tx = clamp(this.#x + dx * fraction, size * .74, this.#width - size * .74) - this.#x;
     const ty = clamp(this.#y + dy * fraction, size * .68, this.#height - size * .65) - this.#y;
     const travel = Math.hypot(tx, ty);
     if (travel < 0.7) {
@@ -422,10 +375,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#x += stepX;
     this.#y += stepY;
     if (Math.abs(this.#vx) > 12) this.#direction = Math.sign(this.#vx);
-    const run = Math.hypot(this.#vx, this.#vy) > size * 2.8;
-    const strides = Math.hypot(stepX, stepY) / (size * (run ? 1.5 : 0.95));
-    this.#stride = (this.#stride + Math.min(strides, 4 * dt)) % 1;
-    return run ? 2 : 1;
+    return true;
   }
 
   #tick = now => {
@@ -436,8 +386,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#last = now;
     if (!paused) this.#age += elapsed;
     if (this.#action) {
-      const [, duration, cycles] = clips[this.#action];
-      if (this.#age >= duration * cycles) {
+      if (this.#age >= clips[this.#action]) {
         this.#age = 0;
         this.#action = null;
       }
@@ -448,48 +397,30 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const gait = !paused && !this.#action && !reduced && this.#target && this.#move(dt * this.#speed);
     if (gait) this.#age = 0;
     const pose = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
-    const [row, duration, cycles] = clips[pose];
-    const phase = reduced ? (this.#action ? 0.5 : 0) : (this.#age % duration) / duration;
-    if (this.#live) {
-      if (reduced) {
-        this.#model.reset();
-        if (this.#action) {
-          const age = this.#age;
-          this.#age = duration / 2;
-          this.#pose(0);
-          this.#age = age;
-          if (pose === 'sleep') this.#model.pose.sleep = 1;
-        }
-      } else this.#pose(dt);
-      const inset = this.#size * .825;
-      this.#canvas.style.transform = `translate3d(${this.#x - inset}px,${this.#y - inset}px,0)`;
-      this.#painter(this.#live.pet, this.#model.pose, this.#live.variant);
-    } else {
-      this.#draw(gait || row, Math.floor((gait ? this.#stride : phase) * 8), gait ? this.#direction : 1);
-      if (pose === 'roll') this.#canvas.style.transform += ' rotate(' + phase + 'turn)';
-    }
-    if (paused || (reduced && !Number.isFinite(cycles))) return;
-    if (gait || this.#toy?.active || (!reduced && this.#live &&
-        (this.#press || this.#age < 1 || (this.#action && Number.isFinite(cycles))))) this.#request();
+    const duration = clips[pose];
+    if (reduced) {
+      this.#model.reset();
+      if (this.#action) {
+        const age = this.#age;
+        this.#age = Number.isFinite(duration) ? duration / 2 : 0;
+        this.#pose(0);
+        this.#age = age;
+        if (pose === 'sleep') this.#model.pose.sleep = 1;
+      }
+    } else this.#pose(dt);
+
+    const inset = this.#size * .825;
+    this.#canvas.style.transform = `translate3d(${this.#x - inset}px,${this.#y - inset}px,0)`;
+    this.#painter(this.#live.pet, this.#model.pose, this.#live.variant);
+
+    if (paused || (reduced && !Number.isFinite(duration))) return;
+    if (gait || this.#toy?.active || (!reduced &&
+        (this.#press || this.#age < 1 || Number.isFinite(duration)))) this.#request();
     else {
-      const delay = reduced ? duration * cycles - this.#age : this.#live ? 1 / 24 : duration / 8;
+      const delay = reduced ? duration - this.#age : 1 / 30;
       this.#timer = setTimeout(this.#request, delay * 1000);
     }
   };
-
-  #draw(row, frame, direction) {
-    const x = this.#x - this.#size * 1.1;
-    const y = this.#y - this.#size * 0.95;
-    this.#canvas.style.transform = `translate3d(${x}px,${y}px,0) scaleX(${direction})`;
-    const index = row * 8 + frame;
-    if (index === this.#drawn) return;
-    this.#drawn = index;
-    const cell = this.#sheet.naturalWidth / 8;
-    const side = this.#canvas.width;
-    const context = this.#canvas.getContext('2d');
-    context.clearRect(0, 0, side, side);
-    context.drawImage(this.#sheet, frame * cell, row * cell, cell, cell, 0, 0, side, side);
-  }
 }
 
 if (globalThis.customElements && !customElements.get('moss-pet')) {

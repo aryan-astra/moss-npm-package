@@ -1,0 +1,81 @@
+import { drawCat } from './midnight.js';
+import { drawDuck } from './duck.js';
+import { drawFeline } from './felines.js';
+import { drawSpring } from './spring.js';
+import { drawCanid } from './canids.js';
+import { drawBear } from './bears.js';
+import { drawPond } from './pond.js';
+import { drawSongbird } from './songbirds.js';
+import { drawWoodland } from './woodland.js';
+
+const { PI, sin, cos, min, max } = Math;
+const tau = PI * 2;
+
+// The web playground, embedded element and Windows renderer all call this
+// drawing code. Model coordinates are relative to the feet on the ground.
+const artists = {
+  ducky: drawDuck, midnight: drawCat, snorlax: drawFeline, soot: drawFeline,
+  pip: drawCanid, ember: drawCanid, moss: drawSpring, clover: drawSpring,
+  inky: drawSpring, puck: drawPond, waffle: drawPond, skipper: drawPond,
+  lark: drawSongbird, ayush: drawSongbird, maple: drawBear, boba: drawBear,
+  pipkin: drawWoodland, bramble: drawWoodland,
+};
+export const petNames = Object.freeze(Object.keys(artists));
+
+export function sparkle(c, x, y, size) {
+  c.beginPath();
+  c.moveTo(x, y - size);
+  c.quadraticCurveTo(x, y, x + size, y);
+  c.quadraticCurveTo(x, y, x, y + size);
+  c.quadraticCurveTo(x, y, x - size, y);
+  c.quadraticCurveTo(x, y, x, y - size);
+}
+
+// The local unit circle inherits the foreshortening and blink of each eye.
+function iris(c, p, color) {
+  const jewel = c.createLinearGradient(0, -1, 0, 1);
+  jewel.addColorStop(0, '#281637');
+  jewel.addColorStop(.68, color);
+  jewel.addColorStop(1, '#fffac3');
+  c.beginPath();
+  c.arc(0, 0, 1, 0, tau);
+  c.fillStyle = jewel;
+  c.fill();
+  c.strokeStyle = '#291832';
+  c.lineWidth = .19;
+  c.stroke();
+  c.fillStyle = '#1a112e';
+  c.beginPath();
+  c.ellipse(.13 * p.gazeX, -.12 + .1 * p.gazeY, .52, .69, 0, 0, tau);
+  c.fill();
+  c.fillStyle = '#fffef5';
+  if (p.action === 'dance' || p.action === 'wave') {
+    sparkle(c, -.3, -.34, .58);
+  } else {
+    c.beginPath();
+    c.arc(-.3, -.34, .285, 0, tau);
+  }
+  c.fill();
+  c.beginPath();
+  c.arc(.36, .33, .15, 0, tau);
+  c.fill();
+}
+
+export function drawCompanion(c, p, pet, variant) {
+  const eyes = variant === 'anime' ? iris : null;
+  const tumble = p.dizzy ? min(1, max(0, (2.5 - p.dizzy) / .72)) : 0;
+  const fall = tumble * PI * (.5 - .5 * cos(PI * min(1, p.dizzy / .36)));
+  c.save();
+  c.translate(0, -18);
+  c.rotate(p.spin + fall);
+  c.translate(0, 18);
+  if (pet === 'ducky') {
+    const tuck = 1 - .22 * p.curl;
+    c.scale(tuck, tuck);
+  } else if (pet === 'midnight') {
+    const spin = tau * (tumble + (p.purr ? sin(p.purr * PI) * .12 : 0));
+    if (spin) p = { ...p, facing: p.facing + spin };
+  }
+  artists[pet](c, p, eyes, pet);
+  c.restore();
+}

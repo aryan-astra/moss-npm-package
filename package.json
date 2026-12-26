@@ -1,7 +1,7 @@
 {
   "name": "@aryan-astra/moss-pet",
-  "version": "0.2.0",
-  "description": "18 interactive web pets with two art styles, a throwable yarn ball and optional sounds.",
+  "version": "0.3.0",
+  "description": "18 live vector pets with two art styles, a throwable yarn ball and optional sounds.",
   "type": "module",
   "main": "./moss-pet.js",
   "types": "./moss-pet.d.ts",
@@ -10,14 +10,12 @@
       "types": "./moss-pet.d.ts",
       "default": "./moss-pet.js"
     },
-    "./assets/*": "./assets/*",
     "./art/*": "./art/*",
     "./sounds/*": "./sounds/*"
   },
   "files": [
     "moss-pet.js",
     "moss-pet.d.ts",
-    "assets/*.webp",
     "art/*.js",
     "sounds/*.mp3"
   ],

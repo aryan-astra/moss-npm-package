@@ -1,49 +1,9 @@
-import { drawCat } from './midnight.js';
-import { drawDuck } from './duck.js';
+import { drawCompanion, sparkle } from './companions.js';
 
 const { PI, sin, cos, min, max } = Math;
 const tau = PI * 2;
 const frame = 69;
 const rim = '#fffcf6';
-
-function sparkle(c, x, y, size) {
-  c.beginPath();
-  c.moveTo(x, y - size);
-  c.quadraticCurveTo(x, y, x + size, y);
-  c.quadraticCurveTo(x, y, x, y + size);
-  c.quadraticCurveTo(x, y, x - size, y);
-  c.quadraticCurveTo(x, y, x, y - size);
-}
-
-// The local unit circle inherits the foreshortening and blink of each eye.
-function iris(c, p, color) {
-  const jewel = c.createLinearGradient(0, -1, 0, 1);
-  jewel.addColorStop(0, '#281637');
-  jewel.addColorStop(.68, color);
-  jewel.addColorStop(1, '#fffac3');
-  c.beginPath();
-  c.arc(0, 0, 1, 0, tau);
-  c.fillStyle = jewel;
-  c.fill();
-  c.strokeStyle = '#291832';
-  c.lineWidth = .19;
-  c.stroke();
-  c.fillStyle = '#1a112e';
-  c.beginPath();
-  c.ellipse(.13 * p.gazeX, -.12 + .1 * p.gazeY, .52, .69, 0, 0, tau);
-  c.fill();
-  c.fillStyle = '#fffef5';
-  if (p.action === 'dance' || p.action === 'wave') {
-    sparkle(c, -.3, -.34, .58);
-  } else {
-    c.beginPath();
-    c.arc(-.3, -.34, .285, 0, tau);
-  }
-  c.fill();
-  c.beginPath();
-  c.arc(.36, .33, .15, 0, tau);
-  c.fill();
-}
 
 function reaction(c, p) {
   c.lineJoin = c.lineCap = 'round';
@@ -100,25 +60,11 @@ export function createPainter(canvas) {
     }
     const scale = min(width, height) / frame;
     const center = width / 2, feet = height / 2 + frame * .3 * scale;
-    const eyes = variant === 'anime' ? iris : null;
-    const tumble = p.dizzy ? min(1, max(0, (2.5 - p.dizzy) / .72)) : 0;
-    const fall = tumble * PI * (.5 - .5 * cos(PI * min(1, p.dizzy / .36)));
     sprite.clearRect(0, 0, width, height);
     sprite.save();
     sprite.translate(center, feet);
     sprite.scale(scale, scale);
-    // Rotate about the middle of the body so the ears stay inside the frame.
-    sprite.translate(0, -18);
-    sprite.rotate(p.spin + fall);
-    sprite.translate(0, 18);
-    if (pet === 'ducky') {
-      const tuck = 1 - .22 * p.curl;
-      sprite.scale(tuck, tuck);
-      drawDuck(sprite, p, eyes);
-    } else {
-      const spin = tau * (tumble + (p.purr ? sin(p.purr * PI) * .12 : 0));
-      drawCat(sprite, spin ? { ...p, facing: p.facing + spin } : p, eyes);
-    }
+    drawCompanion(sprite, p, pet, variant);
     sprite.restore();
 
     // Form a single sticker edge around the silhouette, including overlapping limbs.
