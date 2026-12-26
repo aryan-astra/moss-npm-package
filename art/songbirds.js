@@ -1,3 +1,4 @@
+import { tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 
@@ -6,8 +7,9 @@ const sides = [-1, 1];
 const unit = n => max(0, min(1, n));
 const mix = (a, b, t) => a + (b - a) * t;
 
-// Ayush's plumage, including the deep honey outline, stays gold in both styles.
+// Ayush's natural plumage is gold in both styles. A custom coat is local to this drawing.
 const ayush = {
+  canary: true,
   ink: '#904711', crown: '#ffeb36', wing: '#ffd11c', tips: '#f4a917',
   belly: '#ffe13a', shine: '#fff791', blush: '#ffad27', iris: '#f79f22',
 };
@@ -16,6 +18,15 @@ const lark = {
   belly: '#fff1d3', shine: '#c3eff3', blush: '#f59191', iris: '#8083ff',
 };
 const sky = { ...lark, crown: '#79dafe', wing: '#519fef', tips: '#466ac9', belly: '#fff6e4' };
+
+function plumage(colors, color) {
+  if (!color) return colors;
+  const dye = swatch => tint(swatch, color, colors.crown);
+  return {
+    ...colors, crown: color, wing: dye(colors.wing), tips: dye(colors.tips),
+    shine: dye(colors.shine), belly: colors.canary ? dye(colors.belly) : colors.belly,
+  };
+}
 
 function paint(c, color, width = .94) {
   c.closePath();
@@ -97,7 +108,7 @@ function tail(c, colors, x, z, rise, flight) {
   const base = -x * (4 + 6.62 * x * x);
   const root = 1.03 + 1.97 * abs(z);
   for (const s of [-1, 1, 0]) {
-    const length = (colors === ayush ? 13 : 16) + 3 * flight - abs(s) * 3;
+    const length = (colors.canary ? 13 : 16) + 3 * flight - abs(s) * 3;
     const across = s * (4 + 1.5 * flight);
     const dx = across * z - x * (length + 4) - base;
     const dy = rise - z * 7 - x * s * 2.5 - 2 * abs(s);
@@ -111,7 +122,7 @@ function tail(c, colors, x, z, rise, flight) {
     c.quadraticCurveTo(reach * .65, 3.7, 0, 3.5);
     c.bezierCurveTo(-root, 3.5, -root, -3.5, 0, -3.5);
     paint(c, s ? colors.wing : colors.tips);
-    if (!s && colors !== ayush) oval(c, reach * .72, 0, reach * .16, .66, colors.wing);
+    if (!s && !colors.canary) oval(c, reach * .72, 0, reach * .16, .66, colors.wing);
     c.restore();
   }
 }
@@ -201,6 +212,8 @@ function eyes(c, colors, p, yaw, iris) {
       oval(c, .86 * s, 3.32, .23, .36, colors.shine);
       oval(c, 1.54 * s, 3.28, .21, .32, colors.shine);
     }
+    const size = p.look?.eyeSize ?? 1;
+    c.scale(size, size);
     c.strokeStyle = '#231726';
     if (p.blink > .77 || p.sleep > .45 || p.purr > .15 || p.stretch > .55) {
       c.beginPath();
@@ -229,7 +242,12 @@ function eyes(c, colors, p, yaw, iris) {
         iris(c, p, colors.iris);
       } else {
         oval(c, 0, 0, 2.26, 2.57, '#171320');
-        oval(c, .14, 1.36, 1.34, .64, colors === ayush ? '#734417' : '#495486');
+        if (p.look?.eyeColor) {
+          oval(c, 0, .08, 1.92, 2.19, p.look.eyeColor);
+          oval(c, .16 * p.gazeX, -.14, 1.08, 1.39, '#171320');
+        } else {
+          oval(c, .14, 1.36, 1.34, .64, colors.canary ? '#734417' : '#495486');
+        }
         oval(c, -.67, -.96, .78, .78, '#fff');
         oval(c, .86, .88, .38, .38, '#fff1c3');
       }
@@ -256,12 +274,14 @@ function beak(c, x, z, open) {
 }
 
 function head(c, colors, p, iris, yaw, flick, sing) {
-  const canary = colors === ayush;
+  const canary = colors.canary;
   const x = cos(yaw), z = sin(yaw);
   c.anchor?.('head', 0, 0, 10.5);
   c.save();
   c.translate(-x * 1.95, -8.34);
   c.rotate(flick - .42 * x);
+  const size = p.look?.earSize ?? 1;
+  c.scale(size, size);
   c.beginPath();
   c.moveTo(-2.08, 1.4);
   if (canary) {
@@ -272,7 +292,7 @@ function head(c, colors, p, iris, yaw, flick, sing) {
     c.quadraticCurveTo(-3.73, -8.57, -.12, -5.45);
     c.quadraticCurveTo(.47, -7.36, 2.88, .6);
   }
-  paint(c, canary ? colors.crown : colors.wing);
+  paint(c, p.look?.earColor || (canary ? colors.crown : colors.wing));
   c.restore();
   if (z < -.05) beak(c, x, z, sing);
   oval(c, 0, 0, 11.15, 10.04, down(c, colors, 10.04), .96);
@@ -289,7 +309,7 @@ function head(c, colors, p, iris, yaw, flick, sing) {
 
 export function drawSongbird(c, p, iris, pet) {
   const canary = pet === 'ayush';
-  const colors = canary ? ayush : iris ? sky : lark;
+  const colors = plumage(canary ? ayush : iris ? sky : lark, p.look?.coatColor);
   const { time, stride, travel, sleep, stretch, purr, curl, aimX = 0, aimY = 0 } = p;
   const drag = p.drag > .01 ? p.drag : 0;
   const x = cos(p.facing), z = sin(p.facing);
