@@ -1,12 +1,13 @@
 export type MossPetName =
-  | 'snorlax' | 'moss' | 'pip' | 'lark' | 'inky' | 'clover' | 'puck' | 'waffle'
+  | 'ducky' | 'midnight' | 'snorlax' | 'moss' | 'pip' | 'lark' | 'inky' | 'clover' | 'puck' | 'waffle'
   | 'maple' | 'ember' | 'boba' | 'soot' | 'skipper' | 'ayush' | 'pipkin' | 'bramble';
 export type MossVariant = 'original' | 'anime';
-export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle';
+export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle' | 'roll';
 
 export interface MossPetEventMap extends HTMLElementEventMap {
   'moss-ready': CustomEvent<{ pet: MossPetName; variant: MossVariant; src: string }>;
   'moss-error': CustomEvent<{ pet: string; variant: string; src: string; message: string }>;
+  'moss-yarn': CustomEvent<{ event: 'grab' | 'throw' | 'bat' | 'rest' }>;
   'moss-action': CustomEvent<{ action: MossAction }>;
 }
 
@@ -16,6 +17,10 @@ export class MossPet extends HTMLElement {
   play(action: MossAction): void;
   /** Clear the current action and follow the pointer again. */
   follow(): void;
+  /** Bring the pet and its toy back to their initial positions. */
+  home(): void;
+  /** Launch the ball if the yarn attribute is present and motion is enabled. */
+  toss(): void;
   pause(): void;
   resume(): void;
   addEventListener<K extends keyof MossPetEventMap>(

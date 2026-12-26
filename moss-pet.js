@@ -1,3 +1,8 @@
+import { createMotion } from './art/motion.js';
+import { createPainter } from './art/paint.js';
+import { createYarn } from './art/yarn.js';
+
+const livePets = new Set(['ducky', 'midnight']);
 const pets = new Set([
   'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
   'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
@@ -5,6 +10,7 @@ const pets = new Set([
 
 // Sheet row, seconds per cycle, number of cycles before resuming the chase.
 const clips = {
+  roll: [0, .65, 1],
   idle: [0, 2.4, Infinity],
   pat: [3, 1.2, 1],
   wave: [4, 1.45, 1],
@@ -18,9 +24,18 @@ const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   static observedAttributes = [
     'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base',
+    'yarn', 'sound', 'home-y',
   ];
 
   #canvas;
+  #live;
+  #painter;
+  #model = createMotion();
+  #toy;
+  #press;
+  #side = 1;
+  #audio;
+  #cueAt = 0;
   #listeners;
   #resize;
   #intersection;
@@ -75,12 +90,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#restart();
     });
     this.#intersection.observe(this);
-    this.#layout();
     this.#load();
   }
 
   disconnectedCallback() {
     this.#listeners?.abort();
+    this.#toy?.destroy();
+    this.#toy = this.#press = null;
+    this.#audio?.pause();
     this.#listeners = this.#pending = this.#sheet = null;
     this.#resize?.disconnect();
     this.#intersection?.disconnect();
@@ -93,8 +110,21 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#load();
     } else {
       if (name === 'mode') this.#listen();
+      if (name === 'sound' && !this.hasAttribute('sound')) this.#audio?.pause();
       this.#layout();
     }
+  }
+
+  toss() { this.#toy?.toss(); }
+
+  home() {
+    this.#toy?.park();
+    this.#target = null;
+    this.#press = null;
+    this.#vx = this.#vy = 0;
+    this.#model.reset();
+    this.follow();
+    this.#layout();
   }
 
   pause() { this.setAttribute('paused', ''); }
@@ -105,6 +135,8 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       throw new RangeError(`Unknown Moss action: ${String(action)}`);
     }
     this.#action = action;
+    this.#sound(action === 'dance' || action === 'roll' || action === 'dizzy' ? 'roll' :
+      action === 'wave' || action === 'pat' ? 'voice' : null);
     this.#age = this.#vx = this.#vy = 0;
     this.#rub = null;
     this.#restart();
@@ -117,21 +149,48 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#restart();
   }
 
+  #sound(cue) {
+    const now = performance.now();
+    if (!cue || !this.hasAttribute('sound') || this.ownerDocument.hidden ||
+        this.hasAttribute('paused') || now < this.#cueAt) return;
+    const pet = this.getAttribute('pet') ?? 'snorlax';
+    const file = cue === 'voice'
+      ? ['ducky','waffle','skipper'].includes(pet) ? 'duck'
+        : ['midnight','soot','snorlax'].includes(pet) ? this.#action === 'pat' ? 'cat-purr' : 'cat-trill'
+        : 'soft-tap'
+      : cue;
+    this.#cueAt = now + 120;
+    this.#audio?.pause();
+    const audio = this.#audio = new Audio(new URL('./sounds/' + file + '.mp3', import.meta.url).href);
+    audio.volume = .48;
+    void audio.play().catch(() => {});
+  }
+
   #emit(type, detail) {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 
   #load() {
-    this.#pending = this.#sheet = this.#drawn = null;
+    this.#pending = this.#sheet = this.#drawn = this.#live = null;
+    this.#model.reset();
     this.#stop();
     this.#canvas.hidden = true;
     const pet = this.getAttribute('pet') ?? 'snorlax';
     const variant = this.getAttribute('variant') ?? 'original';
     const detail = { pet, variant, src: '' };
     const fail = message => this.#emit('moss-error', { ...detail, message });
-    if (!pets.has(pet) || !['original', 'anime'].includes(variant)) {
+    if ((!pets.has(pet) && !livePets.has(pet)) || !['original', 'anime'].includes(variant)) {
       return fail('Unknown Moss pet or variant');
     }
+    if (livePets.has(pet)) {
+      this.#live = { pet, variant };
+      this.#painter ??= createPainter(this.#canvas);
+      this.#canvas.hidden = false;
+      this.#layout();
+      this.#emit('moss-ready', detail);
+      return;
+    }
+    this.#layout();
     try {
       const base = this.getAttribute('asset-base');
       const folder = base ? new URL(base, this.baseURI) : new URL('./assets/', import.meta.url);
@@ -169,13 +228,18 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const view = this.ownerDocument.defaultView;
     const scope = this.getAttribute('mode') === 'local' ? this.parentNode : view;
     scope.addEventListener('pointermove', this.#point, options);
+    scope.addEventListener('pointerdown', this.#point, options);
+    view.addEventListener('pointerup', this.#release, options);
+    view.addEventListener('pointercancel', this.#release, options);
+    view.addEventListener('blur', this.#release, options);
+    scope.addEventListener('wheel', this.#wheel, options);
     // Click includes a completed tap. Never capture a touch or follow a scroll gesture.
     scope.addEventListener('click', this.#point, options);
     view.addEventListener('resize', this.#layout, options);
     this.ownerDocument.addEventListener('visibilitychange', this.#restart, options);
     this.#motion = view.matchMedia('(prefers-reduced-motion: reduce)');
     this.#motion.addEventListener('change', this.#restart, options);
-    this.#target = this.#rub = this.#x = this.#y = null;
+    this.#target = this.#press = this.#rub = this.#x = this.#y = null;
     this.#vx = this.#vy = 0;
   }
 
@@ -183,11 +247,21 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     return this.hasAttribute('reduced-motion') || this.#motion.matches;
   }
 
+  #release = () => { this.#press = null; };
+
+  #wheel = event => {
+    if (!event.deltaY || !this.#live || !this.#visible || this.#reduced ||
+        this.hasAttribute('paused') || event.ctrlKey || this.#action || this.#toy?.active ||
+        event.composedPath().some(el => el.matches?.(controls))) return;
+    this.#side = Math.sign(event.deltaY);
+    this.play('roll');
+  };
+
   #point = event => {
     const click = event.type === 'click';
-    if (!this.#sheet || !this.#size || !this.#visible || this.hasAttribute('paused')) return;
+    if ((!this.#sheet && !this.#live) || !this.#size || !this.#visible || this.hasAttribute('paused')) return;
     if (click && (event.button !== 0 || (!event.detail && !event.clientX && !event.clientY))) return;
-    if (!click && event.pointerType === 'touch') return;
+    if (!click && (event.pointerType === 'touch' || !event.isPrimary)) return;
     if (event.composedPath().some(el => el.matches?.(controls))) return;
     const bounds = this.getBoundingClientRect();
     const x = event.clientX - bounds.left;
@@ -196,8 +270,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
     const near = Math.hypot(x - this.#x, y - this.#y) < this.#size * 0.6;
     if (click && near) return this.play('pat');
-    if (this.#reduced) return;
+    if (this.#reduced || this.#toy?.active) return;
+    if (event.type === 'pointerdown') {
+      this.#press = { x, y };
+      this.#side = event.button === 2 ? -1 : 1;
+      if (!near) this.#sound('soft-tap');
+    }
     this.#target = { x, y };
+    if (this.#press && this.#live) this.#pose(0);
     if (!this.#action) this.#age = 0;
     this.#request();
     if (!near || click || this.#action === 'dizzy') {
@@ -227,14 +307,23 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#width = width;
     this.#height = height;
     this.#speed = this.#number('speed', 1, 0.4, 2);
-    // A 220-unit cell contains roughly 100 units of pet, with feet at y=145.
-    const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / 2.2, height / 2.2);
+    const extent = this.#live ? 1.65 : 2.2;
+    const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / extent, height / extent);
+    const homeY = height * this.#number('home-y', .5, 0, 1);
+    if (this.hasAttribute('yarn')) {
+      this.#toy ??= createYarn(this.shadowRoot, this.#chase, this.#toyEvent);
+      this.#toy.resize(width, height, size, homeY);
+    } else if (this.#toy) {
+      this.#toy.destroy();
+      this.#toy = null;
+    }
     if (size > 0) {
-      // Keep an untouched playground centered across responsive layout changes.
-      this.#x = clamp(this.#target ? this.#x : width / 2, size * 1.1, width - size * 1.1);
-      this.#y = clamp(this.#target ? this.#y : height * 0.55, size * 0.95, height - size * 0.79);
-      const side = size * 2.2;
-      const pixels = Math.round(side * Math.min(this.ownerDocument.defaultView.devicePixelRatio, 3));
+      const parked = !this.#target;
+      this.#x = clamp(parked ? width / 2 : this.#x, size * this.#rim, width - size * this.#rim);
+      this.#y = clamp(parked ? homeY : this.#y, size * .68, height - size * .65);
+      const side = size * extent;
+      const ratio = clamp(this.ownerDocument.defaultView.devicePixelRatio, this.#live ? 2 : 1, 3);
+      const pixels = Math.max(1, Math.round(side * ratio));
       const canvas = this.#canvas;
       if (pixels !== canvas.width || pixels !== canvas.height) {
         canvas.width = canvas.height = pixels;
@@ -247,6 +336,36 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#restart();
   };
 
+  get #rim() { return this.#live ? .74 : .9; }
+
+  #chase = (x, y) => {
+    this.#target = { x, y };
+    this.#age = 0;
+    this.#action = null;
+    this.#request();
+  };
+
+  #toyEvent = event => {
+    if (event === 'bat') {
+      this.#side = this.#direction;
+      this.#pose(0, true);
+      this.#sound('soft-tap');
+    }
+    if (event === 'throw') this.#sound('roll');
+    this.#emit('moss-yarn', { event });
+  };
+
+  #pose(dt, pressed = !!this.#press) {
+    const dx = (this.#target?.x ?? this.#x) - this.#x;
+    const dy = (this.#target?.y ?? this.#y) - this.#y;
+    const dragging = this.#press && this.#target &&
+      Math.hypot(this.#press.x - this.#target.x, this.#press.y - this.#target.y) > 6;
+    this.#model.step(dt, {
+      vx: this.#vx, vy: this.#vy, dx, dy, size: this.#size, speed: this.#speed,
+      action: this.#action, age: this.#age, pressed, dragging, side: this.#side,
+    });
+  }
+
   #stop() {
     if (this.#frame != null) cancelAnimationFrame(this.#frame);
     clearTimeout(this.#timer);
@@ -255,12 +374,20 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
   #restart = () => {
     this.#stop();
-    if (!this.#listeners || !this.#sheet || !this.#size || !this.#visible || this.ownerDocument.hidden) return;
+    if (!this.#listeners) return;
+    const hidden = !this.#visible || this.ownerDocument.hidden;
+    const suspended = hidden || this.hasAttribute('paused');
+    if (suspended) {
+      this.#audio?.pause();
+      this.#press = null;
+    }
+    this.#toy?.setPaused(suspended || this.#reduced);
+    if ((!this.#live && !this.#sheet) || !this.#size || hidden) return;
     this.#tick(performance.now());
   };
 
   #request = () => {
-    if (this.#frame != null || !this.#listeners || !this.#visible || this.ownerDocument.hidden) return;
+    if ((!this.#live && !this.#sheet) || this.#frame != null || !this.#listeners || !this.#visible || this.ownerDocument.hidden) return;
     clearTimeout(this.#timer);
     this.#frame = requestAnimationFrame(this.#tick);
   };
@@ -271,16 +398,16 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const dy = this.#target.y - this.#y;
     const distance = Math.hypot(dx, dy);
     // Stop beside the pointer. Moving onto the pet should never push it away.
-    const fraction = Math.max(0, 1 - (size * 0.67 + 6) / Math.max(1, distance));
-    const tx = clamp(this.#x + dx * fraction, size * 1.1, this.#width - size * 1.1) - this.#x;
-    // The final 45 pixels of the 192px sheet are transparent below the feet.
-    const ty = clamp(this.#y + dy * fraction, size * 0.95, this.#height - size * 0.79) - this.#y;
+    const gap = this.#toy?.active ? size * .56 : size * .55 + 4;
+    const fraction = Math.max(0, 1 - gap / Math.max(1, distance));
+    const tx = clamp(this.#x + dx * fraction, size * this.#rim, this.#width - size * this.#rim) - this.#x;
+    const ty = clamp(this.#y + dy * fraction, size * .68, this.#height - size * .65) - this.#y;
     const travel = Math.hypot(tx, ty);
     if (travel < 0.7) {
       this.#vx = this.#vy = 0;
       return 0;
     }
-    const rate = Math.min(7, (360 + size * 3) / travel);
+    const rate = Math.min(10, (520 + size * 3.4) / travel);
     const blend = 1 - Math.exp(-12 * dt);
     this.#vx += (tx * rate - this.#vx) * blend;
     this.#vy += (ty * rate - this.#vy) * blend;
@@ -310,16 +437,36 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       }
     }
 
-    const gait = !this.#action && !reduced && this.#target && this.#move(Math.min(elapsed, 0.05) * this.#speed);
+    const dt = paused || reduced ? 0 : Math.min(elapsed, .05);
+    if (this.#toy?.active) this.#toy.step(dt, this.#x, this.#y);
+    const gait = !paused && !this.#action && !reduced && this.#target && this.#move(dt * this.#speed);
     if (gait) this.#age = 0;
     const pose = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
     const [row, duration, cycles] = clips[pose];
     const phase = reduced ? (this.#action ? 0.5 : 0) : (this.#age % duration) / duration;
-    this.#draw(gait || row, Math.floor((gait ? this.#stride : phase) * 8), gait ? this.#direction : 1);
+    if (this.#live) {
+      if (reduced) {
+        this.#model.reset();
+        if (this.#action) {
+          const age = this.#age;
+          this.#age = duration / 2;
+          this.#pose(0);
+          this.#age = age;
+          if (pose === 'sleep') this.#model.pose.sleep = 1;
+        }
+      } else this.#pose(dt);
+      const inset = this.#size * .825;
+      this.#canvas.style.transform = `translate3d(${this.#x - inset}px,${this.#y - inset}px,0)`;
+      this.#painter(this.#live.pet, this.#model.pose, this.#live.variant);
+    } else {
+      this.#draw(gait || row, Math.floor((gait ? this.#stride : phase) * 8), gait ? this.#direction : 1);
+      if (pose === 'roll') this.#canvas.style.transform += ' rotate(' + phase + 'turn)';
+    }
     if (paused || (reduced && !Number.isFinite(cycles))) return;
-    if (gait) this.#request();
+    if (gait || this.#toy?.active || (!reduced && this.#live &&
+        (this.#press || this.#age < 1 || (this.#action && Number.isFinite(cycles))))) this.#request();
     else {
-      const delay = reduced ? duration * cycles - this.#age : duration / 8;
+      const delay = reduced ? duration * cycles - this.#age : this.#live ? 1 / 24 : duration / 8;
       this.#timer = setTimeout(this.#request, delay * 1000);
     }
   };

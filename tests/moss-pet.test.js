@@ -4,11 +4,11 @@ import { test } from 'node:test';
 
 test('server-side import exposes the pet controls without a DOM', async () => {
   const { MossPet } = await import('@aryan-astra/moss-pet');
-  for (const method of ['play', 'follow', 'pause', 'resume']) {
+  for (const method of ['play', 'follow', 'pause', 'resume', 'home', 'toss']) {
     assert.equal(typeof MossPet.prototype[method], 'function', method);
   }
   for (const attribute of [
-    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base',
+    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base', 'yarn', 'sound', 'home-y',
   ]) {
     assert.ok(MossPet.observedAttributes.includes(attribute), attribute);
   }

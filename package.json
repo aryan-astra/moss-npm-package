@@ -1,7 +1,7 @@
 {
   "name": "@aryan-astra/moss-pet",
-  "version": "0.1.0",
-  "description": "A tiny, interactive pet for your site. 16 companions in Original and Anime styles.",
+  "version": "0.2.0",
+  "description": "18 interactive web pets with two art styles, a throwable yarn ball and optional sounds.",
   "type": "module",
   "main": "./moss-pet.js",
   "types": "./moss-pet.d.ts",
@@ -10,12 +10,16 @@
       "types": "./moss-pet.d.ts",
       "default": "./moss-pet.js"
     },
-    "./assets/*": "./assets/*"
+    "./assets/*": "./assets/*",
+    "./art/*": "./art/*",
+    "./sounds/*": "./sounds/*"
   },
   "files": [
     "moss-pet.js",
     "moss-pet.d.ts",
-    "assets/*.webp"
+    "assets/*.webp",
+    "art/*.js",
+    "sounds/*.mp3"
   ],
   "sideEffects": [
     "./moss-pet.js"
@@ -23,7 +27,7 @@
   "scripts": {
     "test": "node --test"
   },
-  "homepage": "https://moss-web.pages.dev/",
+  "homepage": "https://getmoss.pages.dev/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aryan-astra/moss-npm-package.git"
