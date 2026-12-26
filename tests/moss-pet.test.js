@@ -15,6 +15,16 @@ test('server-side import exposes the pet controls without a DOM', async () => {
   }
 });
 
+test('the public catalog groups each registered artist once', async () => {
+  const api = await import('@aryan-astra/moss-pet');
+  assert.equal(api.petNames, petNames);
+  assert.equal(api.petLabels, petLabels);
+  assert.ok(Object.isFrozen(api.petGroups));
+  assert.ok(Object.values(api.petGroups).every(Object.isFrozen));
+  assert.deepEqual(Object.values(api.petGroups).flat().sort(), [...petNames].sort());
+  assert.equal(api.petGroups.cats[0], 'midnight');
+});
+
 const pets = [
   'ducky', 'midnight', 'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
   'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',

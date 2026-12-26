@@ -4,6 +4,16 @@ import { createYarn } from './art/yarn.js';
 import { createSounds } from './art/sound.js';
 import { createFooting, petNames } from './art/companions.js';
 
+export { petNames, petLabels } from './art/companions.js';
+// The gallery order can change independently of the stable artist registry.
+export const petGroups = Object.freeze({
+  cats: Object.freeze(['midnight', 'snorlax', 'soot', 'persian', 'sphynx', 'bengal', 'ragdoll', 'munchkin', 'shorthair', 'bobtail', 'fold']),
+  dogs: Object.freeze(['pip', 'spitz', 'collie', 'terrier', 'pug', 'dachshund', 'retriever']),
+  birds: Object.freeze(['ducky', 'ayush', 'puck', 'waffle', 'skipper', 'lark']),
+  wild: Object.freeze(['tiger', 'lion', 'wolf', 'capybara', 'maple', 'ember', 'boba']),
+  small: Object.freeze(['moss', 'clover', 'inky', 'pipkin', 'bramble', 'hermit', 'frog', 'axolotl', 'hamster']),
+});
+
 // A gesture is timed in seconds. Continuous body motion is driven at display
 // cadence, independent of the pose duration and pointer sampling frequency.
 const clips = {

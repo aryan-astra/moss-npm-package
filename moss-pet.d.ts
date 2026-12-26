@@ -5,6 +5,10 @@ export type MossPetName =
   | 'munchkin' | 'shorthair' | 'bobtail' | 'fold' | 'spitz' | 'collie' | 'terrier' | 'hermit'
   | 'frog' | 'axolotl' | 'pug' | 'dachshund' | 'retriever' | 'hamster';
 export type MossVariant = 'original' | 'anime';
+export type MossPetGroup = 'cats' | 'dogs' | 'birds' | 'wild' | 'small';
+export const petNames: readonly MossPetName[];
+export const petLabels: Readonly<Record<MossPetName, string>>;
+export const petGroups: Readonly<Record<MossPetGroup, readonly MossPetName[]>>;
 export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle' | 'roll'
   | 'jump' | 'speak' | 'busy';
 
