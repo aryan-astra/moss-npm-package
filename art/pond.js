@@ -1,3 +1,4 @@
+import { tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 
@@ -9,10 +10,16 @@ const ink = '#281e31';
 const orange = '#ffa038';
 const ember = '#eb6423';
 const coats = {
-  puck: { down: '#354771', shade: '#243052', wing: '#304066', belly: '#fff6df', eye: '#54bfff' },
-  waffle: { down: '#ffe06a', shade: '#ffb841', wing: '#ffcd48', belly: '#fff1bb', eye: '#e68b37' },
-  skipper: { down: '#fffdf5', shade: '#eadfea', wing: '#fff9ef', belly: '#ffffff', eye: '#24ceda' },
+  puck: { penguin: true, light: '#516792', down: '#354771', shade: '#243052', wing: '#304066', belly: '#fff6df', eye: '#54bfff' },
+  waffle: { chick: true, light: '#fff19a', down: '#ffe06a', shade: '#ffb841', wing: '#ffcd48', belly: '#fff1bb', eye: '#e68b37' },
+  skipper: { pilot: true, light: '#ffffff', down: '#fffdf5', shade: '#eadfea', wing: '#fff9ef', belly: '#ffffff', eye: '#24ceda' },
 };
+
+function plumage(coat, color) {
+  if (!color) return coat;
+  const dye = swatch => tint(swatch, color, coat.down);
+  return { ...coat, down: color, shade: dye(coat.shade), wing: dye(coat.wing), light: dye(coat.light) };
+}
 
 function fill(c, color, width = .93) {
   c.closePath();
@@ -116,7 +123,7 @@ export function paddleGait(c, p, pet) {
 // its primaries, flexing the wrist on the return stroke.
 export function pondWing(c, p, coat, motion, s, gesture, contact) {
   const { x, z, sway, flight, flap, beat, jump, ground, rest, turn } = motion;
-  const penguin = coat === coats.puck;
+  const penguin = coat.penguin;
   const side = s * z, hand = z < 0 ? -s : s;
   const pulse = ground * sin(2 * p.stride - .89);
   const climb = p.climb ?? 0;
@@ -193,7 +200,7 @@ export function pondWing(c, p, coat, motion, s, gesture, contact) {
 }
 
 function tail(c, coat, x, z, wag) {
-  const penguin = coat === coats.puck;
+  const penguin = coat.penguin;
   c.save();
   c.translate(-x * 6.5, 1 - 1.4 * z);
   c.rotate(x * (penguin ? -1.95 : -1.16) + .14 * wag);
@@ -227,7 +234,7 @@ function scarf(c, p, x, color) {
 }
 
 function torso(c, p, coat, x, z, wag, ribbon) {
-  const penguin = coat === coats.puck, chick = coat === coats.waffle;
+  const penguin = coat.penguin, chick = coat.chick;
   const width = (penguin ? 10.05 : 9.55) + (penguin ? .88 : chick ? 2.02 : 2.7) * abs(x);
   const back = max(0, min(1, -z * 3));
   if (ribbon && back < 1) scarf(c, p, x, ribbon);
@@ -305,17 +312,19 @@ function eyespot(c, p, coat, iris, yaw, s) {
   if (light <= .01) return;
   const joy = max(p.purr, p.stretch);
   const blink = max(p.blink, p.sleep, joy * 1.65, p.curl);
-  const penguin = coat === coats.puck;
+  const penguin = coat.penguin;
   const glint = iris ? '#fa859c' : '#fca188';
   c.save();
   c.translate((iris ? 10 : 10.34) * cos(angle) + .48 * p.gazeX * light,
-    .28 + p.gazeY * .91 - .4 * light + (coat === coats.skipper ? .66 : 0));
+    .28 + p.gazeY * .91 - .4 * light + (coat.pilot ? .66 : 0));
   c.scale(sqrt(light), 1);
   oval(c, 1.16 * s, 3.39, iris ? 1.92 : 1.24, iris ? .8 : .53, glint);
   if (iris) {
     for (const i of sides) arc(c, 1.09 * s + .48 * i, 3.28, 1.01 * s + .48 * i, 3.42,
       .89 * s + .48 * i, 3.62, '#ffc8bd', .31);
   }
+  const eyeSize = p.look?.eyeSize ?? 1;
+  c.scale(eyeSize, eyeSize);
   if (blink > .8) {
     arc(c, -1.96, .39, 0, joy > .45 ? -2.58 : 2.12, 1.96, .39, ink, .94);
   } else if (p.dizzy > .35 && p.dizzy < 1.85) {
@@ -336,7 +345,12 @@ function eyespot(c, p, coat, iris, yaw, s) {
       iris(c, p, coat.eye);
     } else {
       oval(c, 0, 0, 2.11, 2.52, ink);
-      oval(c, .16, 1.13, 1.29, .82, penguin ? '#516999' : '#945049');
+      if (p.look?.eyeColor) {
+        oval(c, 0, .06, 1.77, 2.16, p.look.eyeColor);
+        oval(c, .12 * p.gazeX, -.16, .95, 1.34, ink);
+      } else {
+        oval(c, .16, 1.13, 1.29, .82, penguin ? '#516999' : '#945049');
+      }
       oval(c, -.6, -.93, .74, .79, '#ffffff');
       oval(c, .79, .63, .36, .35, '#fff9ed');
     }
@@ -347,17 +361,19 @@ function eyespot(c, p, coat, iris, yaw, s) {
 function goggles(c, p, yaw) {
   const z = sin(yaw);
   const lift = .27 * sin(2 * p.stride - .5) * p.travel + p.purr * .78;
-  const belt = -4.58 - lift;
+  const size = p.look?.earSize ?? 1;
+  const rim = p.look?.earColor;
+  const belt = -4.58 - lift - (size - 1) * 2.79;
   arc(c, -10.1, belt, 0, belt - 4 * z, 10.1, belt, ink, 2.64);
-  arc(c, -10.1, belt, 0, belt - 4 * z, 10.1, belt, '#994d30', 1.37);
+  arc(c, -10.1, belt, 0, belt - 4 * z, 10.1, belt, tint('#994d30', rim, '#f9b744'), 1.37);
   for (const s of sides) {
     const position = yaw - .58 * s;
     const visible = sin(position);
     if (visible <= -.25) continue;
     c.save();
     c.translate(9.29 * cos(position), belt - .98 - 1.09 * visible);
-    c.scale(sqrt(min(1, .25 + visible)), .92);
-    oval(c, 0, 0, 3.99, 3.94, '#f9b744', .84);
+    c.scale(sqrt(min(1, .25 + visible)) * size, .92 * size);
+    oval(c, 0, 0, 3.99, 3.94, rim || '#f9b744', .84);
     oval(c, 0, .1, 3.05, 3.08, '#146070', .57);
     oval(c, -.2, -.46, 2.58, 2.35, '#2dc6bb');
     oval(c, .38, 1.83, 1.34, .54, '#5bedda');
@@ -368,12 +384,18 @@ function goggles(c, p, yaw) {
   }
 }
 
-function crest(c, p, x, sway) {
+function crest(c, p, x, sway, coat) {
+  const size = p.look?.earSize ?? 1;
+  const color = p.look?.earColor || coat.down;
   const base = -1.6 * x;
   const tip = base - 2.22 * x - 1.45 * p.sprint * x + .8 * sway + .43 * sin(4 * p.time);
   const a = base - 3.26, b = base + 3.56;
   const top = u => -10.41 + .061 * u * u;
   c.beginPath();
+  c.save();
+  c.translate(base, -10.41);
+  c.scale(sqrt(size), size);
+  c.translate(-base, 10.41);
   c.moveTo(a, top(a));
   c.bezierCurveTo(base - 3.69, -11.41, tip - 5.95, -15.76, tip - .53, -12.77);
   c.bezierCurveTo(tip - 1.61, -15.27, tip + .03, -14.68, tip + 1.82, -12.78);
@@ -382,9 +404,10 @@ function crest(c, p, x, sway) {
   c.strokeStyle = ink;
   c.stroke();
   c.lineTo(base, -7.75);
-  c.fillStyle = coats.waffle.down;
+  c.fillStyle = color;
   c.fill();
-  arc(c, tip - 1.79, -12.5, tip - .21, -11.65, base - .3, -10.14, '#ffba3e', .72);
+  arc(c, tip - 1.79, -12.5, tip - .21, -11.65, base - .3, -10.14, tint('#ffba3e', p.look?.earColor || p.look?.coatColor, coats.waffle.down), .72);
+  c.restore();
 }
 
 function blossom(c, p, yaw) {
@@ -405,7 +428,9 @@ function blossom(c, p, yaw) {
 
 // Clamp the two cheeks to the head's horizon independently. The heart
 // above the bill becomes a single white crescent in profile.
-function mask(c, yaw) {
+function mask(c, yaw, look) {
+  // The auricular patches form the two upper lobes of Puck's heart mask.
+  const size = look?.earSize ?? 1;
   const view = Math.atan2(cos(yaw), sin(yaw));
   const edge = a => sin(min(PI / 2, max(-PI / 2, a)));
   const left = 11.35 * edge(view - 1.31), right = 11.35 * edge(view + 1.31);
@@ -414,23 +439,30 @@ function mask(c, yaw) {
   const middle = 11.35 * edge(view);
   const h = min(1, width * .34);
   const low = 1.45 + 10.16 * sqrt(width / 22);
-  const crown = 1.45 - 5.13 * h;
+  const crown = 1.45 - (5.13 + (size - 1) * 2.35) * h;
   c.save();
   c.globalAlpha = h;
   c.beginPath();
   c.moveTo(.87 * middle, crown);
-  c.bezierCurveTo(.45 * middle + .34 * right, crown - 4.77 * h,
+  c.bezierCurveTo(.45 * middle + .34 * right, crown - 4.77 * h * size,
     .98 * right, crown - 1.34 * h, right, 1.45);
   c.bezierCurveTo(right, low, left, low, left, 1.45);
   c.bezierCurveTo(.98 * left, crown - 1.34 * h,
-    .45 * middle + .34 * left, crown - 4.77 * h, .87 * middle, crown);
-  fill(c, '#fff8ec', 0);
+    .45 * middle + .34 * left, crown - 4.77 * h * size, .87 * middle, crown);
+  let patches = '#fff8ec';
+  if (look?.earColor) {
+    patches = c.createLinearGradient(0, crown - 2.4, 0, 1.45);
+    patches.addColorStop(0, look.earColor);
+    patches.addColorStop(.48, look.earColor);
+    patches.addColorStop(1, '#fff8ec');
+  }
+  fill(c, patches, 0);
   c.restore();
 }
 
 function head(c, p, coat, iris, yaw, sway) {
   const x = cos(yaw), z = sin(yaw);
-  const penguin = coat === coats.puck;
+  const penguin = coat.penguin;
   c.anchor?.('head', 0, 0, 11.6);
   c.beginPath();
   c.moveTo(0, -10.41);
@@ -439,29 +471,29 @@ function head(c, p, coat, iris, yaw, sway) {
   c.bezierCurveTo(-7.68, 10.37, -12.08, 6.89, -12.08, 1.18);
   c.bezierCurveTo(-12.08, -5.42, -7.58, -10.41, 0, -10.41);
   const plumage = c.createLinearGradient(-3, -10.4, 2, 9.61);
-  plumage.addColorStop(0, penguin ? '#516792' : coat === coats.waffle ? '#fff19a' : '#ffffff');
+  plumage.addColorStop(0, coat.light);
   plumage.addColorStop(.57, coat.down);
   plumage.addColorStop(1, coat.shade);
   fill(c, plumage, .99);
-  if (coat === coats.waffle) crest(c, p, x, sway);
+  if (coat.chick) crest(c, p, x, sway, coat);
   c.beginPath();
   c.moveTo(-11.41, 2.45);
   c.bezierCurveTo(-9, 9.87, 9, 9.87, 11.41, 2.45);
   c.bezierCurveTo(9.96, 12.17, -9.96, 12.17, -11.41, 2.45);
   fill(c, coat.shade, 0);
   if (penguin) {
-    mask(c, yaw);
+    mask(c, yaw, p.look);
     oval(c, -2.38, -8.65, .65, .43, '#768fbd');
   }
   arc(c, -7.94, -6.24, -6.46, -7.83, -4.44, -8.15, penguin ? '#667caa' : '#fff6ca', .82);
-  if (coat === coats.skipper) goggles(c, p, yaw);
-  if (coat === coats.waffle && iris) blossom(c, p, yaw);
+  if (coat.pilot) goggles(c, p, yaw);
+  if (coat.chick && iris) blossom(c, p, yaw);
   for (const s of sides) eyespot(c, p, coat, iris, yaw, s);
   bill(c, p, x, z, penguin);
 }
 
 export function drawPond(c, p, eyes, pet) {
-  const coat = coats[pet];
+  const coat = plumage(coats[pet], p.look?.coatColor);
   const penguin = pet === 'puck', chick = pet === 'waffle';
   const { time, travel, sprint, sleep, stretch, gazeX, gazeY } = p;
   const drag = p.drag > .01 ? p.drag : 0;

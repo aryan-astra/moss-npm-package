@@ -1,3 +1,4 @@
+import { tint } from './look.js';
 import { paddleGait, pondWing } from './pond.js';
 
 const { PI, sin, cos, abs, max, min } = Math;
@@ -8,7 +9,7 @@ const blue = "#3274f5";
 const sides = [-1, 1];
 const unit = n => max(0, min(1, n));
 const mix = (a, b, t) => a + (b - a) * t;
-const plumage = { down: white, wing: '#fffdf5', shade: '#dce9fb' };
+const feathers = { down: white, wing: '#fffdf5', shade: '#dce9fb', collar: '#eadfea' };
 
 function paint(c, color, width = .94) {
   c.closePath();
@@ -28,7 +29,7 @@ function round(c, x, y, w, h, color, width = .94) {
 
 // Aim a fixed-length toy blade from the wrist. Solve back from the tip
 // during contact, so even a very close tap never squashes the sword flat.
-function duelingWing(c, p, motion, s, hand, raise, hit, tx, ty) {
+function duelingWing(c, p, motion, s, hand, raise, hit, tx, ty, plumage) {
   const wind = raise - hit;
   const close = unit(1 - Math.hypot(tx, ty) / 17);
   const tilt = .21 * hand + Math.atan2(tx - 14 * close * hand, 3.88 - ty);
@@ -67,7 +68,7 @@ function duelingWing(c, p, motion, s, hand, raise, hit, tx, ty) {
   pondWing(c, p, plumage, motion, s, { dir: hand, raise, hit: raise, targetX: x, targetY: y });
 }
 
-function body(c, x, z, wag, flight) {
+function body(c, x, z, wag, flight, plumage) {
   const width = 9.45 + 2.26 * abs(x);
   const tail = () => {
     c.save();
@@ -79,14 +80,14 @@ function body(c, x, z, wag, flight) {
     c.quadraticCurveTo(.21, -12.27, 1.79, -6.94);
     c.bezierCurveTo(4.99, -10.68, 5.17, -3, 3.6, 0);
     c.quadraticCurveTo(0, 4.48, -3.55, 0);
-    paint(c, white);
+    paint(c, plumage.down);
     c.restore();
   };
   if (z > -.35) tail();
   const down = c.createLinearGradient(0, -6.4, 0, 8.88);
-  down.addColorStop(0, '#eadfea');
-  down.addColorStop(.54, white);
-  down.addColorStop(1, '#dce9fb');
+  down.addColorStop(0, plumage.collar);
+  down.addColorStop(.54, plumage.down);
+  down.addColorStop(1, plumage.shade);
   c.beginPath();
   c.moveTo(0, -9.67);
   c.bezierCurveTo(.72 * width, -9.67, width, -3, width, 1.11);
@@ -131,6 +132,8 @@ function body(c, x, z, wag, flight) {
 }
 
 function shades(c, p, turn, z, iris) {
+  const size = p.look?.eyeSize ?? 1;
+  const eye = p.look?.eyeColor;
   const show = min(1, max(0, 1 + z * 2.35));
   const glance = max(0, sin(.87 * p.time - 1)) ** 18 * (1 - p.travel);
   const peek = glance * (1 - p.sleep) * show;
@@ -158,6 +161,7 @@ function shades(c, p, turn, z, iris) {
         const blush = min(1, max(0, 1.45 - s * turn * 5));
         if (blush) round(c, 5.75, 2.1, 1.28 * blush, .68, "#ff9fab", 0);
         c.translate(3.46, -.5);
+        c.scale(size, size);
         if (p.purr > .1 || p.blink > .68 || p.sleep > .38) {
           c.beginPath();
           c.moveTo(-1.7, .25);
@@ -176,11 +180,17 @@ function shades(c, p, turn, z, iris) {
       c.lineWidth = .86;
       c.stroke();
       if (peek > .26) {
-        round(c, 3.15, -1.6, 1.42, 1.64 - 1.45 * p.blink, ink, 0);
+        round(c, 3.15, -1.6, 1.42 * size, (1.64 - 1.45 * p.blink) * size, ink, 0);
+        if (eye && p.blink < .65) {
+          round(c, 3.15, -1.6, 1.17 * size, 1.39 * size * (1 - p.blink), eye, 0);
+          round(c, 3.15, -1.6, .68 * size, .87 * size * (1 - p.blink), ink, 0);
+        }
         if (p.blink < .35) round(c, 2.7, -2.25, .48, .48, white, 0);
       }
     }
     c.translate(0, lower);
+    // In the original style the opaque aviators take on the eye settings.
+    if (!iris) c.scale(1 + .45 * (size - 1), size);
     c.beginPath();
     c.moveTo(-.1, .15);
     c.quadraticCurveTo(1.6, -1.64, 7.7, -1.68);
@@ -191,6 +201,11 @@ function shades(c, p, turn, z, iris) {
       lens.addColorStop(0, '#241845');
       lens.addColorStop(.65, '#5642b2');
       lens.addColorStop(1, '#52dfff');
+    } else if (eye) {
+      lens = c.createLinearGradient(0, -1.46, 0, 3.44);
+      lens.addColorStop(0, ink);
+      lens.addColorStop(.74, eye);
+      lens.addColorStop(1, ink);
     }
     paint(c, lens, .9);
     c.strokeStyle = white;
@@ -208,7 +223,7 @@ function shades(c, p, turn, z, iris) {
   }
 }
 
-function head(c, p, x, z, sway, iris) {
+function head(c, p, x, z, sway, iris, plumage) {
   const quack = max(p.paw, p.purr, .92 * p.stretch, p.action === 'speak' ? .6 + .34 * sin(19 * p.time) : 0);
   const bill = () => {
     c.save();
@@ -227,12 +242,17 @@ function head(c, p, x, z, sway, iris) {
   };
   if (z < -.12) bill();
   const down = c.createLinearGradient(0, -8.66, 0, 8.65);
-  down.addColorStop(0, white);
-  down.addColorStop(.7, '#fffdf5');
-  down.addColorStop(1, '#eadfea');
+  down.addColorStop(0, plumage.down);
+  down.addColorStop(.7, plumage.wing);
+  down.addColorStop(1, plumage.collar);
   round(c, 0, 0, 9.41, 8.72, down, 1.06);
   const tuft = -1.46 * x;
   const tip = tuft - 2.26 * x + sway * 1.81;
+  const size = p.look?.earSize ?? 1;
+  c.save();
+  c.translate(tuft, -8.01);
+  c.scale(Math.sqrt(size), size);
+  c.translate(-tuft, 8.01);
   c.beginPath();
   c.moveTo(tuft - 3.28, -8.01 + .32 * x);
   c.bezierCurveTo(tuft - 6.02, -10.62, tip - 5.25, -13.51, tip - 1.57, -11.21);
@@ -241,7 +261,8 @@ function head(c, p, x, z, sway, iris) {
   c.lineWidth = 1.64;
   c.stroke();
   c.lineTo(tuft, -6.83);
-  paint(c, white, 0);
+  paint(c, p.look?.earColor || plumage.down, 0);
+  c.restore();
   if (z >= -.12) bill();
   c.scale(x < 0 ? -1.068 : 1.068, 1);
   c.translate(0, p.gazeY - .36);
@@ -250,6 +271,11 @@ function head(c, p, x, z, sway, iris) {
 
 export function drawDuck(c, p, iris) {
   const { time, gazeX, gazeY, facing, sprint, stretch } = p;
+  const color = p.look?.coatColor;
+  const plumage = color ? {
+    down: color, wing: tint(feathers.wing, color, white),
+    shade: tint(feathers.shade, color, white), collar: tint(feathers.collar, color, white),
+  } : feathers;
   // Drag decays exponentially. End the grip before the next sword draw.
   const drag = p.drag > .01 ? p.drag : 0;
   const show = p.action === 'wave' || p.action === 'dance';
@@ -274,7 +300,7 @@ export function drawDuck(c, p, iris) {
   c.rotate(twist);
   if (front < 1 && !active(-near)) pondWing(c, p, plumage, motion, -near, null, arm !== near && !front);
   c.strokeStyle = ink;
-  body(c, x, z, sway - turn + sin(3.6 * time) * .35, flight);
+  body(c, x, z, sway - turn + sin(3.6 * time) * .35, flight, plumage);
   if (front && !active(-near)) {
     c.save();
     c.globalAlpha = front;
@@ -292,7 +318,7 @@ export function drawDuck(c, p, iris) {
   c.rotate(p.tilt + .11 * x * sprint + .48 * x * rest - .52 * motion.roll - .23 * idle + .11 * push * x);
   if (iris) c.scale(1.088, 1.088);
   c.anchor?.('head', 0, 0, 9.31);
-  head(c, p, cos(yaw), sin(yaw), .62 * sway - .51 * sprint * x + turn, iris);
+  head(c, p, cos(yaw), sin(yaw), .62 * sway - .51 * sprint * x + turn, iris, plumage);
   c.restore();
   if (flight >= .2 && !active(near)) pondWing(c, p, plumage, motion, near, null, arm === near);
   for (const s of [-arm, arm]) {
@@ -303,7 +329,7 @@ export function drawDuck(c, p, iris) {
     const tx = u * cos(twist) + v * sin(twist), ty = v * cos(twist) - u * sin(twist);
     if (first && p.side && !drag && (p.attack || p.aimX || p.aimY || p.action === 'left' || p.action === 'right')) {
       c.strokeStyle = ink;
-      duelingWing(c, p, motion, s, hand, attack, hit, tx, ty);
+      duelingWing(c, p, motion, s, hand, attack, hit, tx, ty, plumage);
     } else {
       pondWing(c, p, plumage, motion, s, {
         dir: first ? hand : -hand, raise: attack, hit, targetX: tx, targetY: ty,
