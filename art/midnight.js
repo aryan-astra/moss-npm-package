@@ -1,137 +1,245 @@
-const { sin, cos, sqrt, max, abs, PI } = Math;
-const gold = "#ffca58";
-const sides = [-1, 1];
+import { pawStep } from './gait.js';
 
-function round(c, [x, y], radius) {
+const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
+const tau = 2 * PI;
+const gold = '#ffca58';
+const sides = [-1, 1];
+const clamp = x => max(0, min(1, x));
+const mix = (a, b, u) => a + u * (b - a);
+
+function oval(c, [x, y], w, h = w, angle = 0) {
   c.beginPath();
-  c.arc(x, y, radius, 0, 2 * PI);
+  c.ellipse(x, y, w, h, angle, 0, tau);
   c.fill();
 }
 
-function bone(c, from, to, radius) {
+// Wrap a smooth, variable-width outline around a chain of joints. Both
+// edges share a tangent at each join, including the very tip of the tail.
+function contour(c, points, radii) {
+  const top = [], bottom = [];
+  const last = points.length - 1;
+  for (let i = 0; i <= last; i++) {
+    const [x, y] = points[i];
+    const a = points[max(0, i - 1)], b = points[min(last, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const s = radii[i] / max(.001, hypot(dx, dy));
+    top.push([x + dy * s, y - dx * s]);
+    bottom.push([x - dy * s, y + dx * s]);
+  }
+  function edge(side) {
+    for (let i = 1; i < last; i++) {
+      const [x, y] = side[i], next = side[i + 1];
+      c.quadraticCurveTo(x, y, (x + next[0]) / 2, (y + next[1]) / 2);
+    }
+    c.lineTo(...side[last]);
+  }
   c.beginPath();
-  c.lineWidth = radius * 2;
-  c.moveTo(...from);
-  c.lineTo(...to);
-  c.stroke();
+  c.moveTo(...top[0]);
+  edge(top);
+  c.lineTo(...bottom[last]);
+  edge(bottom.reverse());
+  c.closePath();
+  c.fill();
 }
 
-// Project the skeleton rather than flipping a left-facing sprite. The
-// nearer shoulder, feet, ears and eyes swap continuously through a turn.
+// Positive depth faces the viewer. Anatomical left and right keep their
+// timing when they trade places in the painter's order on a turn.
 export function drawCat(c, p, iris) {
-  const fur = iris ? "#17152e" : "#050508";
+  const fur = iris ? '#17152e' : '#050508';
+  const far = iris ? '#302b4a' : '#22202c';
   const { time, stride, travel, sprint, paw, side, sleep, drag, stretch, curl } = p;
+  const { turn = 0, push = 0, jump = 0, attack = 0, aimX = 0, aimY = 0 } = p;
   const forward = cos(p.facing), depth = sin(p.facing);
-  const sit = p.sit * (1 - sleep) * (1 - stretch);
   const gather = max(curl, sleep);
-  // A waking stretch starts as the cat unfolds. Adding the full bow while
-  // curled would lower the head through the ground on the first few frames.
   const bow = max(stretch, drag) * (1 - gather);
-  const bounce = max(0, sin(stride)) * sprint * 3 + (side === 0 ? 1.6 * paw : 0);
-  const strideLength = 1 + .17 * sprint * sin(stride) - .62 * sit - .7 * curl;
-  const joint = (length, across, up) => [
-    length * forward - across * depth,
-    .42 * (length * depth + across * forward) - up - bounce,
+  const sit = p.sit * (1 - gather) * (1 - bow);
+  const move = travel * (1 - gather);
+  const run = move * sprint;
+  const walk = move - run;
+  const bound = sin(stride - .8) * run;
+  const breathe = (.38 + .17 * sleep) * sin(time * 2.35);
+  const spring = 2.6 * max(0, bound) + 2.1 * (paw - attack);
+  const tuck = 3.8 * curl + 4.4 * jump;
+  const length = 1 - .51 * sit - .26 * sleep - .65 * curl + .22 * bound;
+  const sway = .75 * walk * sin(stride) + 2.1 * turn * move;
+  const hipX = -7.7 * length, chestX = 6.1 * length + .9 * push;
+  const hipZ = 14.1 - 6.55 * sit - 6.7 * gather + 2.8 * bow + .72 * push
+    - .64 * walk * cos(2 * stride) + 1.4 * run * cos(stride) + spring;
+  const chestZ = 14.65 - 6.9 * gather - 6.2 * bow - 1.1 * push + .6 * breathe
+    + .64 * walk * cos(2 * stride) - 1.5 * run * cos(stride) + spring;
+  const headZ = 22.8 + 1.75 * sit - 14.5 * gather - 9.9 * bow - 3.6 * run
+    + .5 * walk * cos(2 * stride - .6) + breathe + .74 * spring + .9 * paw;
+  const project = (x, y, z) => [
+    x * forward - y * depth,
+    .62 * (x * depth + y * forward) - z - 8 * curl,
   ];
-  const breath = .37 * sin(2.2 * time);
-  const hipHeight = 12 + sprint * cos(stride) * 1.6 - 5 * sit - 6 * gather + bow * 2;
-  const shoulderHeight = 13 - sprint * cos(stride) * 1.3 + breath - 6 * gather - 5 * bow;
-  const hip = joint(-6.6 * strideLength, 0, hipHeight);
-  const chest = joint(4 * strideLength, 0, shoulderHeight);
-  const head = joint(9 * strideLength + 3 * bow, 0,
-    22 + sit * 2.3 + breath - 14 * gather - 8.4 * bow - sprint * 2 + paw);
+  const hip = project(hipX, -sway, hipZ);
+  hip[0] -= 4.5 * curl + 3.5 * sleep;
+  const chest = project(chestX, sway, chestZ);
+  const head = project(11.3 * length + 3 * bow + 1.5 * push + 1.7 * run,
+    1.2 * sway - .8 * side * paw + .6 * p.gazeX, headZ);
+  head[0] += 3.1 * curl + 1.1 * sleep;
+  head[1] -= 3.6 * curl + 2 * paw + 2.8 * run * depth;
+
   c.save();
-  c.lineCap = "round";
-  c.fillStyle = c.strokeStyle = fur;
+  c.lineCap = c.lineJoin = 'round';
+  c.fillStyle = fur;
 
   function tail() {
-    const sweep = sin(time * 2) * .21 + .7 * p.tilt;
     const rest = max(sit, gather);
-    const wag = .85 * cos(time * 3) + .4 * sin(stride) * travel;
-    let prev = hip;
-    for (let i = 1; i <= 24; i++) {
-      const t = i / 24;
-      const reach = t * (5 + 11 * sprint + 2.5 * wag) + 4 * sin(t * PI);
-      const extend = -6.6 * strideLength - (1 - rest) * reach;
-      const drape = (forward < 0 ? -1 : 1) * rest * (18 - 13 * curl - 7 * sleep) * t;
-      const cross = drape + sweep * 12 * t * t;
-      const height = hipHeight + (1 - rest) * (18 - 12 * sprint) * t
-        - rest * (hipHeight - 2) * sin(t * PI * .69) + 1.5 * wag * t * t;
-      const next = joint(extend - rest * sin(PI * t) * 8 + sleep * 16 * t ** 3, cross, height);
-      next[1] += rest * (1.2 * t - 4.4 * t ** 5);
-      bone(c, prev, next, 2.35 - 1.26 * t);
-      prev = next;
+    const drape = Math.tanh(3.4 * forward + 2.4 * depth);
+    const swish = sin(2.35 * time - .4) + .65 * walk * sin(stride - .8);
+    const drift = sin(2.35 * time - 1.2) + .65 * walk * sin(stride - 1.6);
+    // Slow beats travel from the root to the tuft. A sprint unfurls the
+    // hook into a low wave, while sitting lays it along the ground.
+    function knot(reach, height, across, floorX, floorY) {
+      // Open the curve sideways in an end-on view, where the animal's
+      // spine foreshortens to a point. Keep a little space above the ears.
+      const side = depth * abs(depth);
+      const tx = hip[0] - reach * forward - across * side;
+      const ty = hip[1] - height - .34 * reach * depth + 1.6 * side + 2 * clamp(p.dizzy);
+      return [mix(tx, hip[0] + floorX * (1 - .72 * curl - .24 * sleep) * drape, rest),
+        mix(ty, floorY - 10 * curl, rest)];
     }
+    const trail = 1.4 * turn + .55 * p.tilt;
+    const wave = sin(stride - 1.8) * run;
+    const flick = 2 * drift + 3.8 * trail;
+    const points = [
+      hip,
+      knot(5, 1.8, 3, -5.6, -2.2),
+      knot(9, 5.3 - 3.8 * run, 9 + trail * 2, -10, -1.1),
+      knot(11 + 3 * run + swish, 11.5 - 10.5 * run + 1.8 * wave,
+        15 + 3 * trail + swish, -16.4, -.6),
+      knot(10 + 7 * run + swish, 16.6 - 14 * run + 2.8 * wave,
+        16 + 3.2 * trail + 2.6 * swish, -20.2 + .9 * drift, -2.7 + swish),
+      knot(8 + 10.6 * run + drift, 19 - 14 * run + 2.1 * wave + .8 * drift,
+        14.4 + flick, -20.5 + drift, -5.8 + 1.6 * drift),
+      knot(5.5 + 13 * run + drift, 18.5 - 10 * run + 1.5 * wave + 1.2 * drift,
+        11.8 + flick, -18.2 + 1.6 * drift, -6.9 + 2 * drift),
+    ];
+    contour(c, points, [2.55, 2.34, 2.06, 1.75, 1.45, 1.14, .91]);
+    oval(c, points[6], .91);
   }
 
-  function legs(near, reaching = false) {
-    for (const fore of sides) {
-      const front = fore > 0;
-      const base = front ? chest : hip;
-      const legSide = (forward > 0 ? 1 : -1) * (near ? 1 : -1);
-      const hand = -legSide;
-      const wave = front ? max(drag, !side || hand === side ? paw : 0) : 0;
-      if ((wave > .01) !== reaching) continue;
-      const footfall = stride + (near ? 0 : PI - sprint * 2.7) + (front ? PI * .88 : 0);
-      const step = travel * (1 - gather) * (4.6 + 3.4 * sprint);
-      const reach = front ? bow * 7 : 0;
-      const across = legSide * 3.05;
-      const foot = joint(
-        fore * 6.2 * strideLength + cos(footfall) * step + reach,
-        across,
-        2.25 + max(0, sin(footfall)) * step * .53 + 4 * curl,
-      );
-      const elbow = joint(fore * 4.5 * strideLength + reach / 2, across * .9, 6.7);
-      if (reaching) {
-        // Wind up outside the silhouette, even in profile. The pointer
-        // stays relative to the spin centre while the shoulder moves.
-        const hit = Math.min(wave, max(drag, p.attack || 0));
-        const aimed = p.aimX || p.aimY || (p.attack && p.aimX === 0 && p.aimY === 0);
-        const grip = !side || drag > .01;
-        const reach = aimed && grip ? Math.min(1, 16 / Math.hypot(p.aimX, p.aimY)) : 1;
-        const x = aimed ? p.aimX * reach + (grip ? hand * 2.65 : 0) : hand * 12.8 + 3 * forward;
-        const y = aimed ? p.aimY * reach - 18 : -9 + 6 * drag;
-        const high = hand * 13 + 1.8 * forward;
-        foot[0] += (high - foot[0]) * wave + (x - high) * hit;
-        foot[1] += (-15 - foot[1]) * wave + (y + 15) * hit;
-        const bend = grip ? 3.7 : 8;
-        elbow[0] += ((base[0] + foot[0]) / 2 + hand * bend - elbow[0]) * wave;
-        elbow[1] += ((base[1] + foot[1]) / 2 + 2 + drag - elbow[1]) * wave;
+  function leg(front, flank) {
+    const hand = -flank;
+    const wave = front ? max(drag, !side || hand === side ? paw : 0) : 0;
+    const hit = min(wave, max(drag, attack));
+    const across = flank * 4.05;
+    const rootX = front ? chestX : hipX;
+    const rootZ = front ? chestZ : hipZ;
+    const root = project(rootX, across * .55 + (front ? sway : -sway), rootZ);
+
+    // The hind paw leads the forepaw on its side. As the stride lengthens,
+    // the left/right pairs converge and the back flexes into a gallop.
+    const beat = (front ? .21 + .26 * sprint : 0) + (flank > 0 ? .5 - .41 * sprint : 0);
+    const step = pawStep(stride - tau * beat, p.strideDistance || 24 + 24 * sprint, .57 - .31 * sprint);
+    const lift = step.lift * move;
+    const reach = step.forward * move;
+    const base = front ? 7.7 - 4.7 * sit + 7.7 * bow - 4 * gather : -7.6 + 6 * sit + 5.6 * gather;
+    const x = base + reach + (front ? -2 * push - 2.6 * jump : .7 * push + 3.5 * jump);
+    const z = 2.21 + lift * (4.6 + 1.8 * sprint) + tuck + 2.55 * sleep;
+    const toe = project(x, across, z);
+    // Elbows fold backwards. The much larger hind thigh brings the knee
+    // forward over a distinct backward-pointing hock before toe-off.
+    const flex = 1 - .08 * abs(reach) + .24 * lift;
+    const elbow = project(mix(rootX, x, .39) + (front ? -2.9 : 4.1) * flex,
+      across * .88, mix(rootZ, z, .43) - 1.65 * sit);
+    const ankle = project(mix(rootX, x, .81) - (front ? 1.1 : 3.3) * flex - 1.3 * step.roll * move,
+      across, mix(rootZ, z, .79) + (front ? -.5 : .8) * flex);
+
+    if (wave) {
+      const grip = !side || drag > .01;
+      const windX = hand * 14.1 + 2.6 * forward, windY = -16.2 - 2.5 * paw;
+      const aimedX = aimX + (grip ? hand * 2.65 : 0), aimedY = aimY - 18;
+      toe[0] = mix(toe[0], windX, wave) + (aimedX - windX) * hit;
+      toe[1] = mix(toe[1], windY, wave) + (aimedY - windY) * hit;
+      const bend = hand * (grip ? 3.6 : 5.3);
+      for (const axis of [0, 1]) {
+        elbow[axis] = mix(elbow[axis], mix(root[axis], toe[axis], .43) + (axis ? 3 : bend), wave);
+        ankle[axis] = mix(ankle[axis], mix(elbow[axis], toe[axis], .73) + (axis ? -.1 : .22 * bend), wave);
       }
-      bone(c, base, elbow, front ? 3.05 : 3.6);
-      bone(c, elbow, foot, 2.22 + .28 * sit);
-      round(c, foot, 2.55);
-      if (reaching) {
-        c.fillStyle = iris ? '#f78bab' : gold;
-        round(c, foot, 1.08 * wave);
-        c.fillStyle = fur;
-      }
-      if (front && hand === (side || 1)) c.anchor?.('paw', foot[0], foot[1], 0);
     }
+    return { front, flank, hand, wave, root, elbow, ankle, toe, lift, roll: step.roll * move };
+  }
+
+  function limb({ front, flank, hand, wave, root, elbow, ankle, toe, lift, roll }) {
+    const behind = flank * forward < 0;
+    c.fillStyle = behind && wave < .01 ? far : fur;
+    const radii = front ? [4.66, 3.69, 2.61, 2.34] : [5.4, 4.29, 2.77, 2.3];
+    contour(c, [root, elbow, ankle, toe], radii);
+    oval(c, root, radii[0]);
+    const pad = 2.21 + .44 * wave;
+    oval(c, toe, 2.62 + .14 * wave, pad, .48 * roll * forward);
+    // A tapered crease keeps an arm legible against the matching chest.
+    const contrast = max(wave, sit * max(0, depth));
+    if (front && !behind && contrast > .02) {
+      c.save();
+      c.globalAlpha = .28 * contrast;
+      c.fillStyle = '#d9d4f2';
+      const dx = -hand * 2.4;
+      contour(c, [[root[0] + dx, root[1] + 1.2], [elbow[0] + dx, elbow[1]],
+        [ankle[0] + dx, ankle[1]]], [0, .35, 0]);
+      c.restore();
+    }
+    const weight = clamp(1 - 1.6 * lift - wave - jump - gather);
+    c.anchor?.('foot', toe[0], toe[1] + pad, weight);
+    if (front && hand === (side || 1)) c.anchor?.('paw', toe[0], toe[1], 0);
+    c.fillStyle = fur;
+  }
+
+  // The forearm passes behind the chin. Only the paw crosses the face,
+  // so a swipe on the opposite side won't obscure both eyes.
+  function palm({ toe, wave }) {
+    c.save();
+    c.globalAlpha = wave;
+    oval(c, toe, 2.76, 2.65);
+    c.fillStyle = iris ? '#f78bab' : gold;
+    oval(c, [toe[0], toe[1] + .38], 1.08, .84);
+    for (const i of [-1, 0, 1])
+      oval(c, [toe[0] + i * .92, toe[1] - 1.12 + abs(i) * .31], .33);
+    c.restore();
+  }
+
+  function body() {
+    const haunch = 7.08 + 2.46 * sit + 1.35 * gather;
+    const rib = 6.82 + .68 * sit + .85 * gather;
+    const waist = [mix(hip[0], chest[0], .52), mix(hip[1], chest[1], .52) - 1.14 + 1.15 * bound];
+    const neck = [mix(chest[0], head[0], .48), mix(chest[1], head[1], .48)];
+    contour(c, [hip, waist, chest], [haunch, 6.46 + gather, rib]);
+    oval(c, hip, haunch, haunch - .52 * sit);
+    oval(c, chest, rib);
+    // A seated cat's shoulders disappear into the ruff. Carry the back
+    // up to the nape in one long curve while its chest rounds forward.
+    const spine = [mix(waist[0], neck[0], .56), mix(waist[1], neck[1], .56)];
+    contour(c, [hip, spine, head], [haunch, 3.2 + 4.38 * sit, 7.15 + .48 * sit]);
+    contour(c, [chest, neck, head], [rib, 6.35 + .94 * sit, 7.31 + .58 * sit]);
   }
 
   function face() {
+    const yaw = p.facing + .13 * turn + forward * (.53 * sit + .3 * sleep + .13 * (1 - move));
+    const look = cos(yaw), view = sin(yaw);
     c.save();
     c.translate(...head);
-    c.anchor?.('head', 0, 0, 7.8);
-    c.rotate(p.tilt + .055 * travel * sin(stride) + sleep * .26);
-    if (iris) c.scale(1.09, 1.09);
-    const yaw = p.facing + atanFront(p.facing) * (.36 * sit + .12 * (1 - travel));
-    const turn = cos(yaw), front = sin(yaw);
+    c.anchor?.('head', 0, 0, 8.3);
+    c.rotate(p.tilt + .044 * walk * sin(stride) + .25 * sleep + .07 * bound);
+    if (iris) c.scale(1.07, 1.07);
+
     for (const sign of sides) {
       c.save();
-      c.translate(sign * (2.6 + 2.35 * abs(front)) - turn, -3.4);
+      const flick = max(0, sin(time * 1.91 + sign)) ** 24;
+      const back = (.36 * run + .2 * push) * sign * look;
+      c.translate(sign * (1.3 + 4.05 * abs(view)) - look * 1.7, -3.7);
       c.scale(sign, 1);
-      const flick = max(0, sin(time * 1.73 + sign)) ** 30;
-      c.rotate(.12 + .17 * flick + .4 * sleep + sign * turn * .23 * sprint);
+      c.rotate(.12 + .22 * flick + .42 * gather - back);
       c.beginPath();
-      c.moveTo(-5.6, -1.85);
-      c.bezierCurveTo(-4, -4.5, -.9, -11.7, .6, -11.6);
-      c.bezierCurveTo(2.5, -11.5, 3.9, -1.4, 3, 1.4);
+      c.moveTo(-5, -2.3);
+      c.bezierCurveTo(-3.4, -5, -.8, -11.6, .66, -11.6);
+      c.bezierCurveTo(2.22, -11.6, 3.64, -3.12, 2.86, 1.66);
       c.fill();
-      if (iris && front > 0) {
-        c.globalAlpha = Math.min(1, front * 2);
-        c.fillStyle = "#e994b3";
+      if (view > 0) {
+        c.globalAlpha = min(1, view * 2);
+        c.fillStyle = iris ? '#e994b3' : '#252334';
         c.beginPath();
         c.moveTo(-2.6, -4);
         c.quadraticCurveTo(.75, -12.6, 1.2, -8.5);
@@ -140,20 +248,17 @@ export function drawCat(c, p, iris) {
       }
       c.restore();
     }
-    round(c, [0, 0], 8.4);
-    if (iris && front > 0) {
+    oval(c, [0, 0], 8.93, 8.18);
+    if (iris && view > 0) {
       c.save();
-      c.translate(turn * 6.6, -5.25);
-      c.scale(front, 1);
+      c.translate(look * 6.6, -5.25);
+      c.scale(view, 1);
       c.fillStyle = gold;
-      round(c, [0, 0], 1.78);
+      oval(c, [0, 0], 1.78);
       c.fillStyle = fur;
-      round(c, [.76, -.6], 1.46);
-      c.restore();
-      c.save();
-      c.translate(turn * 7, 4.04);
-      c.scale(front, 1);
-      c.strokeStyle = "#ffcdcf";
+      oval(c, [.76, -.6], 1.46);
+      c.translate(0, 9.4);
+      c.strokeStyle = '#ffcdcf';
       c.lineWidth = .46;
       c.beginPath();
       c.moveTo(-1.48, 0);
@@ -162,63 +267,60 @@ export function drawCat(c, p, iris) {
       c.stroke();
       c.restore();
     }
-    // Foreshorten each eye independently around the head. When the pet
-    // runs up the page the face rotates out of view.
+    if (p.action === 'speak' && view > 0) {
+      c.fillStyle = '#fc92a0';
+      oval(c, [look * 6.6, 4.44], 1.44 * view, 1.16 + .82 * sin(23 * time));
+    }
+    // Eyes roll around the cheeks independently. At profile the far eye
+    // vanishes and the near one foreshortens to a thin amber crescent.
     for (const sign of sides) {
-      const angle = yaw - sign * .49;
+      const angle = yaw - sign * .48;
       const visible = sin(angle);
-      if (visible <= .025) continue;
+      if (visible <= .01) continue;
       c.save();
-      c.translate((iris ? 7.2 : 7.6) * cos(angle), (iris ? 1 : 1.7) - visible * .55);
+      c.translate(7.74 * cos(angle) + .26 * p.gazeX * visible,
+        (iris ? 1 : 1.7) - visible * .55 + .74 * p.gazeY);
       c.scale(sqrt(visible), 1);
       if (iris) {
-        c.fillStyle = "#f78bab";
-        c.beginPath();
-        c.ellipse(.72 * sign, 3.25, 1.27, .57, 0, 0, 2 * PI);
-        c.fill();
+        c.fillStyle = '#f78bab';
+        oval(c, [.72 * sign, 3.25], 1.27, .57);
       }
-      c.lineWidth = .82;
+      c.lineWidth = .84;
       c.strokeStyle = gold;
       c.beginPath();
       if (sleep > .47 || p.blink > .64 || p.purr > .12 || stretch > .45) {
         c.moveTo(-1.9, 0);
         c.quadraticCurveTo(0, p.purr ? -2.6 : 1.7, 1.9, 0);
+        c.stroke();
       } else if (p.dizzy > .35 && p.dizzy < 1.85) {
         c.moveTo(-1, -1);
         c.lineTo(1, 1);
         c.moveTo(1, -1);
         c.lineTo(-1, 1);
+        c.stroke();
       } else if (iris) {
         c.scale(2.36, 2.69 * (1 - p.blink));
         iris(c, p, gold);
-        c.restore();
-        continue;
       } else {
-        c.ellipse(0, 0, 1.94, 2.04 * (1 - p.blink), 0, 0, 2 * PI);
+        c.ellipse(0, 0, 2.01, 2.14 * (1 - p.blink), 0, 0, tau);
+        c.stroke();
+        c.fillStyle = '#fff4c2';
+        oval(c, [-.63 + .6 * p.gazeX, -.74 + .5 * p.gazeY], .42 * (1 - p.blink));
       }
-      c.stroke();
       c.restore();
     }
     c.restore();
   }
 
-  if (depth > -.4) tail();
-  if (depth < 0) face();
-  legs(false);
-  bone(c, hip, chest, 5.8 + sit * .46);
-  round(c, hip, 6.15 + sit + gather);
-  round(c, chest, 5.9 + .42 * sit + curl);
-  bone(c, chest, head, 5.35 + .4 * sit);
-  legs(true);
-  if (depth >= 0) face();
-  if (depth <= -.4) tail();
-  if (paw > .01 || drag > .01) {
-    legs(false, true);
-    legs(true, true);
-  }
+  const legs = [];
+  for (const flank of sides) legs.push(leg(false, flank), leg(true, flank));
+  tail();
+  if (depth < -.44) face();
+  for (const foot of legs) if (foot.wave < .01 && foot.flank * forward < 0) limb(foot);
+  body();
+  for (const foot of legs) if (foot.wave < .01 && foot.flank * forward >= 0) limb(foot);
+  for (const foot of legs) if (foot.wave >= .01) limb(foot);
+  if (depth >= -.44) face();
+  for (const foot of legs) if (foot.wave >= .01) palm(foot);
   c.restore();
-}
-
-function atanFront(angle) {
-  return Math.atan2(cos(angle), sin(angle));
 }
