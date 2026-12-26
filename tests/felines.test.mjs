@@ -102,3 +102,18 @@ test('breed proportions change head height without moving planted toes', () => {
     assert.ok(heights.bengal > heights.fold);
   }
 });
+
+test('overhead catches rise above the ears and report the midpoint between pads', () => {
+  for (const pet of ['snorlax', 'soot', 'munchkin', 'lion', 'sphynx']) {
+    const pose = { facing: Math.PI / 2, paw: 1, attack: 1, aimX: 0, aimY: -23 };
+    const hit = contacts({ ...pose, side: 0 }, pet);
+    const raised = hit.foot.filter(pt => !pt.weight);
+    assert.equal(raised.length, 2);
+    assert.ok(Math.abs(hit.paw[0].x - (raised[0].x + raised[1].x) / 2) < 1e-8);
+    assert.ok(Math.abs(hit.paw[0].x) < 1 && hit.paw[0].y < -38);
+    for (const side of [-1, 1]) {
+      const single = contacts({ ...pose, side }, pet);
+      assert.ok(single.paw[0].y < -38 && single.paw[0].x * side > 0);
+    }
+  }
+});

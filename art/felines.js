@@ -421,7 +421,7 @@ function toes(c, coat, x, far, fore, roll, pad) {
 // In a frame from shoulder to ankle, the elbow trails a lifting forepaw.
 // The rear knee points forward while the hock folds the opposite way.
 function limb(c, coat, leg, x) {
-  const { root, foot, fore, layer, lead, curl, roll, flex, pad, planted } = leg;
+  const { root, foot, fore, layer, curl, flex } = leg;
   const dx = foot[0] - root[0], dy = foot[1] - root[1], len = hypot(dx, dy);
   const far = !layer;
   const thickness = .46 * (coat.bulk || 0);
@@ -455,17 +455,20 @@ function limb(c, coat, leg, x) {
     fill(c, coat.stripe);
   }
   c.restore();
+  if (!leg.raised) paw(c, coat, leg, x);
+}
+
+function paw(c, coat, leg, x) {
   c.save();
-  c.translate(...foot);
-  c.anchor?.('foot', 0, 2.46, planted);
-  if (lead) c.anchor?.('paw', 0, 0, 0);
-  toes(c, coat, x, far, fore, roll, pad);
+  c.translate(...leg.foot);
+  c.anchor?.('foot', 0, 2.46, leg.planted);
+  toes(c, coat, x, !leg.layer, leg.fore, leg.roll, leg.pad);
   c.restore();
 }
 
 // For a high grab, cock the wrist beside the cheek before extending.
 // The two paws straddle a held point, even if it passes under the chin.
-function reach(p, root, nose, foot, s, wave) {
+function reach(p, root, nose, foot, s, wave, overhead) {
   const attack = p.attack || 0;
   const both = !p.side || p.drag > .2;
   const ax = p.aimX || 0, ay = p.aimY || 0;
@@ -480,18 +483,18 @@ function reach(p, root, nose, foot, s, wave) {
   }
   if (attack) {
     const high = unit((nose[1] + 9 - (ay - 18)) / 9);
-    const flank = both || abs(ax) < 4 ? s : Math.sign(ax);
-    const grip = ax + (both ? s * 3.39 : 0);
+    const flank = abs(ax) < 4 ? s : Math.sign(ax);
+    const grip = ax + (both ? s * 3.39 : s * 1.25 * overhead);
     const out = nose[0] + flank * 12.51;
     const edge = unit((12.8 - abs(grip - nose[0])) / 7);
-    const target = mix(grip, out, high * edge);
-    const height = min(-3.51, max(ay - 18, nose[1] - 2.75 + (both ? edge * 9.92 : 0)));
+    const target = mix(grip, out, high * edge * (1 - overhead));
+    const height = mix(min(-3.51, max(ay - 18, nose[1] - 2.75)), ay - 18, overhead);
     const progress = unit(attack / wave);
     tx = mix(tx, target, progress);
     ty = mix(ty, height, progress) - 2.43 * sin(PI * progress);
   }
   const length = hypot(tx - root[0], ty - root[1]);
-  const amount = min(1, (13.86 + 3.52 * attack) / max(.01, length));
+  const amount = min(1, (13.86 + 3.52 * attack + 4.12 * overhead) / max(.01, length));
   foot[0] = mix(foot[0], root[0] + (tx - root[0]) * amount, wave);
   foot[1] = mix(foot[1], root[1] + (ty - root[1]) * amount, wave);
 }
@@ -534,12 +537,21 @@ function skeleton(p, coat) {
   nose[0] += .38 * p.gazeX + z * .63 * sway + 1.38 * lean - 4.85 * guard * x - 1.1 * wind * x
     + 2.4 * turnIn + 4.52 * sleep;
   nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) + .61 * attack - 4.27 * guard - .72 * wind;
+  // Rear up for an overhead catch. Pull the chin away and let the wrists
+  // pass behind the head before they meet above the crown.
+  const overhead = attack * unit((-(p.aimY || 0) - 5) / 13);
+  chest[1] -= overhead * (10.41 - min(0, leg));
+  hip[1] -= overhead * 1.73;
+  nose[0] -= overhead * 5.94 * min(1, max(-1, (p.aimX || 0) / 11));
+  nose[1] -= overhead * (2.13 - min(0, leg));
   const legs = [];
   for (const fore of [false, true]) for (const s of sides) {
     const lead = fore && s === (p.side || 1);
     const wave = fore ? max(drag, lead || !p.side ? paw : 0) : 0;
     const near = (fore ? z : -z) - 1.33 * x * s > 0 || (!fore && sit > .3 && z > -.45);
-    const layer = wave > .15 || (fore && curl > .55) ? 2 : near ? 1 : 0;
+    const raised = wave > .15 && overhead > .31;
+    const present = wave > .15 || (fore && curl > .55);
+    const layer = present && !raised ? 2 : near || raised ? 1 : 0;
     // Four walking beats come together in pairs as speed increases.
     const phase = stride - (s > 0 ? PI - 2.39 * sprint : 0) - (fore ? 1.44 + 1.7 * sprint : 0);
     const step = pawStep(phase, strideDistance, .54 - .29 * sprint);
@@ -562,24 +574,29 @@ function skeleton(p, coat) {
     const base = fore ? chest : hip;
     const root = [base[0] + z * s * (fore ? 3.36 : 4.15 + .78 * sit),
       base[1] + (fore ? 2.3 : .96) - 1.08 * x * s];
-    if (wave) reach(p, root, nose, foot, s, wave);
+    if (wave) reach(p, root, nose, foot, s, wave, overhead);
     const bend = mix(x, min(1, max(-1, (foot[0] - root[0]) / 3)), wave);
+    const outward = overhead * wave * unit((18 - abs(p.aimX || 0)) / 11);
+    const extension = unit(hypot(foot[0] - root[0], foot[1] - root[1]) / 7);
     legs.push({
-      root, foot, fore, layer, lead,
-      curl: bend * unit(hypot(foot[0] - root[0], foot[1] - root[1]) / 7),
+      root, foot, fore, layer, raised,
+      curl: mix(bend, 3.8 * s, outward) * extension,
       flex: unit(swing + .65 * jump + .75 * wind + .3 * wave),
       roll: .76 * x * step.roll * gait * (1 - wave) + wave * (.42 * bend + .24 * s),
       pad: max(wave, fore ? curl : 0, tumble),
       planted: (1 - unit(height / 3.5)) * (1 - wave) * (1 - curl) * (1 - tumble),
     });
   }
-  return { hip, chest, nose, legs, x, z, sit, nest, sway, lean, flex };
+  const first = legs[2].foot, second = legs[3].foot;
+  const contact = p.side ? (p.side < 0 ? first : second)
+    : [mix(first[0], second[0], .5), mix(first[1], second[1], .5)];
+  return { hip, chest, nose, legs, contact, x, z, sit, nest, sway, lean, flex };
 }
 
 export function drawFeline(c, p, eyes, pet) {
   const coat = breeds[pet] || (pet === 'soot' ? (eyes ? comicSoot : soot) : (eyes ? comicTabby : tabby));
   const { travel, sprint, sleep, purr, turn = 0 } = p;
-  const { hip, chest, nose, legs, x, z, sit, nest, sway, lean, flex } = skeleton(p, coat);
+  const { hip, chest, nose, legs, contact, x, z, sit, nest, sway, lean, flex } = skeleton(p, coat);
   c.save();
   c.lineJoin = c.lineCap = 'round';
   c.strokeStyle = coat.ink;
@@ -601,6 +618,7 @@ export function drawFeline(c, p, eyes, pet) {
     for (const leg of legs) if (leg.layer === layer) limb(c, coat, leg, x);
   }
 
+  c.anchor?.('paw', contact[0], contact[1], 0);
   feet(0);
   if (back) face();
   torso(c, coat, hip, chest, sit, nest, x, z, 1.12 - 1.32 * flex);
@@ -624,5 +642,6 @@ export function drawFeline(c, p, eyes, pet) {
   }
 
   feet(2);
+  for (const leg of legs) if (leg.raised) paw(c, coat, leg, x);
   c.restore();
 }
