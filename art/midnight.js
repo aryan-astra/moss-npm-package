@@ -83,12 +83,14 @@ export function drawCat(c, p, iris) {
       bone(c, base, elbow, front ? 3.05 : 3.6);
       bone(c, elbow, foot, 2.22 + .28 * sit);
       round(c, foot, 2.55);
+      if (front && legSide === -(side || 1)) c.anchor?.('paw', foot[0], foot[1], 0);
     }
   }
 
   function face() {
     c.save();
     c.translate(...head);
+    c.anchor?.('head', 0, 0, 7.8);
     c.rotate(p.tilt + .055 * travel * sin(stride) + sleep * .26);
     if (iris) c.scale(1.09, 1.09);
     const yaw = p.facing + atanFront(p.facing) * (.36 * sit + .12 * (1 - travel));

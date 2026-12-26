@@ -83,6 +83,7 @@ function wing(c, p, x, z, s, draw) {
     c.restore();
   }
   c.rotate(angle);
+  if (s === (p.side || 1) || draw > .01) c.anchor?.('paw', 0, 8.5, 0);
   c.beginPath();
   c.moveTo(-3.1, .1);
   c.bezierCurveTo(-3.1, -4.3, 3.3, -4.1, 3.45, .1);
@@ -279,6 +280,7 @@ export function drawDuck(c, p, iris) {
   const yaw = facing + .24 * (gazeY * x - gazeX * z);
   c.translate((4.2 + sprint + 2.15 * sleep) * x + gazeX * .76, -10.8 + breath + 5.45 * sleep - p.stretch + .49 * gazeY);
   c.rotate(p.tilt + .12 * x * sprint + .52 * x * sleep + .07 * sway);
+  c.anchor?.('head', 0, 0, 8.3);
   if (iris) c.scale(1.09, 1.09);
   head(c, p, cos(yaw), sin(yaw), .17 * sway - .29 * sprint * x, iris);
   c.restore();
