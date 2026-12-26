@@ -9,6 +9,27 @@ const smooth = (value, target, rate, dt) => target + (value - target) * exp(-rat
 const depth = .62;
 const drawingScale = size => 69 / (1.65 * max(1, size));
 
+// Track the turning points of a stroke instead of counting pointer events.
+// A slow rub must reach the pet. A vigorous shake can start farther away.
+export function strokeReaction(stroke, x, time, size, near) {
+  if (stroke.start == null || time - stroke.time > 360 || time - stroke.start > 1450) {
+    Object.assign(stroke, { x, time, start: time, direction: 0, turns: 0, distance: 0, near });
+    return;
+  }
+  const dx = x - stroke.x;
+  const direction = Math.sign(dx);
+  if (direction !== stroke.direction && abs(dx) < max(5, size * .13)) return;
+  if (direction === -stroke.direction) stroke.turns++;
+  stroke.distance += abs(dx);
+  stroke.near ||= near;
+  Object.assign(stroke, { x, time, direction });
+  if (stroke.turns < 3) return;
+  const rate = 1000 * stroke.distance / (size * max(1, time - stroke.start));
+  stroke.start = null;
+  if (rate > 4 && (stroke.near || rate > 8)) return 'dizzy';
+  if (stroke.near) return 'pat';
+}
+
 // The spring is solved in CSS pixels. Distances for pacing are measured
 // in the rig's ground plane, including the path taken through a turn.
 export function pursue(body, target, size, width, height, dt, attacking) {

@@ -1,7 +1,7 @@
-import { createMotion, pursue } from './art/motion.js';
+import { createMotion, pursue, strokeReaction } from './art/motion.js';
 import { createPainter } from './art/paint.js';
 import { createYarn } from './art/yarn.js';
-
+import { createSounds } from './art/sound.js';
 import { petNames } from './art/companions.js';
 
 // A gesture is timed in seconds. Continuous body motion is driven at display
@@ -11,6 +11,7 @@ const clips = {
   dizzy: 2.5, dance: 3.15, jump: .58, speak: 1, busy: Infinity,
 };
 const controls = 'a[href],button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]';
+const onControl = event => event.composedPath().some(el => el.nodeType === 1 && el.matches(controls));
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 
 export class MossPet extends (globalThis.HTMLElement ?? class {}) {
@@ -27,8 +28,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #press;
   #skipClick = false;
   #side = 1;
-  #audio;
-  #cueAt = 0;
+  #audio = createSounds();
   #listeners;
   #resize;
   #intersection;
@@ -45,6 +45,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #direction = 1;
   #target;
   #rub;
+  #wheelDelta = 0;
+  #wheelTime = 0;
+  #rollSpeed = 1;
   #action;
   #age = 0;
   #sleeping = false;
@@ -84,7 +87,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#listeners?.abort();
     this.#toy?.destroy();
     this.#toy = this.#press = null;
-    this.#audio?.pause();
+    this.#audio.pause();
     this.#listeners = this.#live = null;
     this.#resize?.disconnect();
     this.#intersection?.disconnect();
@@ -96,8 +99,13 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (['pet', 'variant'].includes(name)) {
       this.#load();
     } else {
-      if (name === 'mode') this.#listen();
-      if (name === 'sound' && !this.hasAttribute('sound')) this.#audio?.pause();
+      if (name === 'mode') {
+        this.#listen();
+        this.#model.reset();
+        this.#toy?.park();
+        if (!this.#action) this.#age = 0;
+      }
+      if (name === 'sound' && !this.hasAttribute('sound')) this.#audio.pause();
       this.#layout();
     }
   }
@@ -113,6 +121,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#body.vx = this.#body.vy = 0;
     this.#direction = this.#side = 1;
     this.#rub = null;
+    this.#wheelDelta = 0;
     this.#model.reset();
     this.follow();
     this.#layout();
@@ -126,9 +135,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       throw new RangeError(`Unknown Moss action: ${String(action)}`);
     }
     this.#action = action;
+    this.#rollSpeed = 1;
     if (action === 'roll' && !this.#side) this.#side = this.#direction;
-    this.#sound(action === 'dance' || action === 'roll' || action === 'dizzy' ? 'roll' :
-      action === 'wave' || action === 'pat' ? 'voice' : null);
+    this.#sound(action);
     this.#age = this.#body.vx = this.#body.vy = 0;
     this.#rub = this.#press = null;
     this.#restart();
@@ -142,20 +151,10 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   #sound(cue) {
-    const now = performance.now();
-    if (!cue || !this.hasAttribute('sound') || this.ownerDocument.hidden ||
-        this.hasAttribute('paused') || now < this.#cueAt) return;
-    const pet = this.getAttribute('pet') ?? 'snorlax';
-    const file = cue === 'voice'
-      ? ['ducky','waffle','skipper'].includes(pet) ? 'duck'
-        : ['midnight','soot','snorlax'].includes(pet) ? this.#action === 'pat' ? 'cat-purr' : 'cat-trill'
-        : 'soft-tap'
-      : cue;
-    this.#cueAt = now + 120;
-    this.#audio?.pause();
-    const audio = this.#audio = new Audio(new URL('./sounds/' + file + '.mp3', import.meta.url).href);
-    audio.volume = .48;
-    void audio.play().catch(() => {});
+    if (cue && this.#live && this.#visible && this.hasAttribute('sound') &&
+        !this.ownerDocument.hidden && !this.hasAttribute('paused')) {
+      this.#audio.play(this.#live.pet, cue);
+    }
   }
 
   #emit(type, detail) {
@@ -163,6 +162,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   #load() {
+    this.#audio.pause();
     this.#live = null;
     this.#model.reset();
     this.#stop();
@@ -216,11 +216,27 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   };
 
   #wheel = event => {
-    if (!event.deltaY || !this.#live || !this.#visible || this.#reduced ||
-        this.hasAttribute('paused') || event.ctrlKey || this.#press || this.#action || this.#toy?.active ||
-        event.composedPath().some(el => el.matches?.(controls))) return;
-    this.#side = Math.sign(event.deltaY);
-    this.play('roll');
+    const rolling = this.#action === 'roll';
+    if (!this.#live || !this.#visible || this.#reduced || this.hasAttribute('paused') ||
+        event.ctrlKey || this.#press || (this.#action && !rolling) || this.#toy?.active ||
+        onControl(event)) return;
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.#height : 1;
+    if (event.timeStamp - this.#wheelTime > 160 || delta * this.#wheelDelta < 0) this.#wheelDelta = 0;
+    this.#wheelTime = event.timeStamp;
+    this.#wheelDelta += delta * scale;
+    // Ignore the subpixel tail of a trackpad fling. Retain small deliberate
+    // ticks until they add up to a movement the pet should answer.
+    if (Math.abs(this.#wheelDelta) < 8) return;
+    const side = Math.sign(this.#wheelDelta);
+    if (rolling && side !== this.#side) {
+      // Mirror time as well as direction to keep the painted angle continuous.
+      this.#age = clips.roll - this.#age;
+    }
+    this.#side = side;
+    if (!rolling) this.play('roll');
+    this.#rollSpeed = Math.min(2.2, this.#rollSpeed + Math.abs(this.#wheelDelta) / 300);
+    this.#wheelDelta = 0;
   };
 
   #point = event => {
@@ -237,7 +253,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (down && ![0, 1, 2].includes(event.button)) return;
     // A native context menu or drag can consume pointerup.
     if (!click && !down && !event.buttons) this.#release(event);
-    if (event.composedPath().some(el => el.matches?.(controls))) return;
+    if (onControl(event)) return;
     const bounds = this.getBoundingClientRect();
     if (!bounds.width || !bounds.height) return;
     const x = (event.clientX - bounds.left) * this.#width / bounds.width;
@@ -250,43 +266,37 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (click && near) return this.play('pat');
     if (this.#reduced || this.#toy?.active) return;
     if (down) {
-      this.#press = { id: event.pointerId, x, y, dragging: false, pat: near && event.button === 0 };
+      this.#press = {
+        id: event.pointerId, x, y, dragging: false, primary: event.button === 0,
+        pat: near && event.button === 0,
+      };
       if (this.#press.pat) return;
       this.#skipClick = event.button === 0;
       this.#swat(event.button === 1 ? 0 : event.button === 2 ? 1 : -1);
     } else if (click) {
       // A completed touch tap. Scrolling never produces this event.
       this.#swat(-1);
-    } else if (this.#press && !this.#press.dragging &&
+    } else if (this.#press?.primary && !this.#press.dragging &&
                Math.hypot(x - this.#press.x, y - this.#press.y) > 6) {
       this.#press.dragging = true;
       this.#skipClick = true;
       if (this.#press.pat) this.#swat(0);
     }
     this.#chase(x, y);
-    if (!near || click || this.#press || this.#action === 'dizzy') {
+    if (click || this.#press || this.#action) {
       this.#rub = null;
       return;
     }
-    // Ignore jitter. Three quick direction changes across the face count as a rub.
-    const time = event.timeStamp;
-    const rub = this.#rub;
-    if (!rub || time - rub.time > 260) {
-      this.#rub = { x, time, direction: 0, turns: 0 };
-    } else if (Math.abs(x - rub.x) > this.#size * 0.12) {
-      const direction = Math.sign(x - rub.x);
-      if (direction === -rub.direction) rub.turns++;
-      Object.assign(rub, { x, time, direction });
-      if (rub.turns >= 3) this.play('dizzy');
-    }
+    const action = strokeReaction(this.#rub ??= {}, x, event.timeStamp, this.#size, near);
+    if (action) this.play(action);
   };
 
   #swat(side) {
-    if (this.#action === 'sleep' || this.#action === 'idle') return;
+    if (this.#action && !Number.isFinite(clips[this.#action])) return;
     this.#action = null;
     this.#side = side;
     this.#model.swat(side);
-    this.#sound('soft-tap');
+    this.#sound(side === 0 ? 'both' : side > 0 ? 'right' : 'left');
   }
 
   #number(name, fallback, min, max) {
@@ -303,7 +313,10 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / extent, height / extent);
     const homeY = height * this.#number('home-y', .5, 0, 1);
     if (this.hasAttribute('yarn')) {
-      this.#toy ??= createYarn(this.shadowRoot, this.#chase, this.#toyEvent);
+      this.#toy ??= createYarn(this.shadowRoot, this.#chase, this.#toyEvent, () => {
+        this.#side = this.#direction;
+        this.#model.swat(this.#side);
+      });
       this.#toy.resize(width, height, size, homeY);
     } else if (this.#toy) {
       this.#toy.destroy();
@@ -344,8 +357,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#action = null;
       this.#age = 0;
     }
-    if (event === 'bat') this.#swat(this.#direction);
-    if (event === 'throw') this.#sound('roll');
+    if (event === 'bat' || event === 'throw') this.#sound(event);
     this.#emit('moss-yarn', { event });
   };
 
@@ -372,7 +384,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (!this.#listeners) return;
     const hidden = !this.#visible || this.ownerDocument.hidden;
     const suspended = hidden || this.hasAttribute('paused');
-    if (suspended) this.#audio?.pause();
+    if (suspended) this.#audio.pause();
     if (suspended || this.#reduced) this.#press = null;
     this.#toy?.setPaused(suspended || this.#reduced || !this.#live);
     if (!this.#live || !this.#size || hidden) return;
@@ -386,20 +398,22 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   };
 
   #advance(dt) {
-    this.#age += dt;
+    this.#age += this.#action === 'roll' ? dt * this.#rollSpeed : dt;
+    this.#rollSpeed = 1 + (this.#rollSpeed - 1) * Math.exp(-5 * dt);
     if (this.#action && this.#age >= clips[this.#action]) {
       this.#age -= clips[this.#action];
       this.#action = null;
     }
-    const distance = dt && !this.#action && this.#target
+    const follows = !this.#action || this.#action === 'roll' || this.#action === 'jump';
+    const distance = dt && follows && this.#target
       ? pursue(this.#body, this.#target, this.#size, this.#width, this.#height,
         dt * this.#speed, this.#model.attacking)
       : 0;
-    if (distance) {
+    if (distance && !this.#action) {
       this.#age = 0;
       if (Math.abs(this.#body.vx) > 12) this.#direction = Math.sign(this.#body.vx);
     }
-    this.#pose(dt, distance);
+    this.#pose(dt, this.#action ? 0 : distance);
   }
 
   #tick = now => {

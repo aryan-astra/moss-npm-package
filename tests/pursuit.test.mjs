@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pursue } from '../art/motion.js';
+import { pursue, strokeReaction } from '../art/motion.js';
+
+test('strokes, shakes and jitter are distinct across pointer sampling rates', () => {
+  function swipe(size, length, interval, samples, near) {
+    const stroke = {};
+    const result = [];
+    for (let i = 0; i <= 4 * samples; i++) {
+      const x = length * Math.abs(i / samples % 2 - 1);
+      const action = strokeReaction(stroke, x, i * interval / samples, size, near);
+      if (action) result.push(action);
+    }
+    return result;
+  }
+  for (const size of [40, 120, 220]) {
+    for (const samples of [1, 5, 25]) {
+      assert.deepEqual(swipe(size, .35 * size, 200, samples, true), ['pat']);
+      assert.deepEqual(swipe(size, .35 * size, 42, samples, true), ['dizzy']);
+      assert.deepEqual(swipe(size, .35 * size, 200, samples, false), []);
+      assert.deepEqual(swipe(size, .9 * size, 75, samples, false), ['dizzy']);
+      assert.deepEqual(swipe(size, .08 * size, 10, samples, true), []);
+      assert.deepEqual(swipe(size, .4 * size, 510, samples, true), []);
+    }
+  }
+});
 
 function chase(fps, attacking = false) {
   const body = { x: 100, y: 100, vx: 0, vy: 0 };
