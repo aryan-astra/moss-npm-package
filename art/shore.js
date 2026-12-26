@@ -1,3 +1,4 @@
+import { tint } from './look.js';
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
 
@@ -11,6 +12,12 @@ const capybara = { base: '#cf9058', shade: '#a05d3a', stripe: '#81462f', light: 
 const hamster = { base: '#f7ad69', shade: '#d57846', stripe: '#a95336', light: '#ffd295' };
 const hermit = { base: '#f66b49', shade: '#c33832', stripe: '#8d2734', light: '#ffac67' };
 const coats = { capybara, hamster, hermit };
+
+function pigments(source, color) {
+  if (!color) return source;
+  const dye = swatch => tint(swatch, color, source.base);
+  return { base: color, shade: dye(source.shade), stripe: dye(source.stripe), light: dye(source.light) };
+}
 
 function paint(c, color, width = .94) {
   c.closePath();
@@ -63,6 +70,7 @@ function coat(c, colors, h) {
 
 function eye(c, p, iris, color, scale, sleepy) {
   c.save();
+  scale *= p.look?.eyeSize ?? 1;
   c.scale(scale, scale);
   const joy = max(p.purr, p.stretch);
   const blink = max(p.blink, p.sleep, p.curl, joy);
@@ -81,6 +89,10 @@ function eye(c, p, iris, color, scale, sleepy) {
       arc(c, -2.74, -.65, -.2, -4.96, 2.63, -1.1, ink, .8);
     } else {
       oval(c, 0, 0, 2.12, sleepy ? 1.85 : 2.62, '#231328');
+      if (p.look?.eyeColor) {
+        oval(c, 0, 0, 1.8, sleepy ? 1.56 : 2.24, p.look.eyeColor);
+        oval(c, .06, -.12, .95, sleepy ? 1.04 : 1.42, '#231328');
+      }
       oval(c, -.59, -.79, .72, .72, '#fff');
       oval(c, .74, .84, .44, .38, '#ffdaac');
       if (sleepy) arc(c, -2.48, -1.83, .09, -1.33, 2.35, -1.85, ink, .86);
@@ -104,7 +116,7 @@ function lily(c, p, tilt) {
   c.restore();
 }
 
-function snout(c, p, small, x, z, munch) {
+function snout(c, p, small, x, z, munch, colors) {
   const visible = unit(1 + 1.62 * z);
   if (!visible) return;
   c.save();
@@ -127,15 +139,15 @@ function snout(c, p, small, x, z, munch) {
   } else {
     // The capybara's blunt nose projects past the cheek in profile.
     const nose = c.createLinearGradient(0, -3.34, 0, 4.95);
-    nose.addColorStop(0, '#a05d3a');
-    nose.addColorStop(1, '#81462f');
+    nose.addColorStop(0, colors.shade);
+    nose.addColorStop(1, colors.stripe);
     c.beginPath();
     roundBody(c, 6.13, -2.93, 5.48, 3.51);
     paint(c, nose, .81);
     for (const s of sides) {
       oval(c, 2.81 * s + .46 * x, -.67, .94, .73, '#361c27');
-      oval(c, 4.27 * s, 1.63, .38, .29, capybara.light);
-      oval(c, 3.21 * s, 2.31, .28, .27, capybara.light);
+      oval(c, 4.27 * s, 1.63, .38, .29, colors.light);
+      oval(c, 3.21 * s, 2.31, .28, .27, colors.light);
     }
     arc(c, 0, .52, 0, 1.55, 0, 2.31, ink, .64);
     arc(c, -2.19, 2.95, 0, 3.78 + munch, 2.19, 2.95, ink, .76);
@@ -155,9 +167,11 @@ function rodentHead(c, p, v, iris) {
     c.save();
     c.translate((small ? 10.91 : 9.31) * cos(angle), -8.72 + 1.86 * sin(angle) + .65 * rest);
     c.rotate(.27 * s + .36 * flick);
-    c.scale(small ? 1 : .71, small ? 1 : .8);
-    oval(c, 0, 0, 3.84, 4.54, colors.shade, .91);
-    oval(c, 0, .29, 2.61, 3.14, small ? '#ffacac' : '#643731');
+    const size = p.look?.earSize ?? 1;
+    c.scale((small ? 1 : .71) * size, (small ? 1 : .8) * size);
+    oval(c, 0, 0, 3.84, 4.54, p.look?.earColor || colors.shade, .91);
+    const inside = small ? '#ffacac' : '#643731';
+    oval(c, 0, .29, 2.61, 3.14, tint(inside, p.look?.earColor, coats[small ? 'hamster' : 'capybara'].shade));
     c.restore();
   }
   const surface = coat(c, colors, 10);
@@ -203,7 +217,7 @@ function rodentHead(c, p, v, iris) {
     eye(c, p, iris, small ? '#b383f1' : '#52ceb6', small ? 1.11 : .91, !small);
     c.restore();
   }
-  snout(c, p, small, x, z, munch);
+  snout(c, p, small, x, z, munch, colors);
   if (!small) {
     c.save();
     c.translate(1.43 * x, -10.15 + .29 * sin(p.time * 3.14));
@@ -269,14 +283,19 @@ function crabHead(c, p, v, iris) {
   const x = cos(v.yaw), z = sin(v.yaw);
   c.anchor?.('head', 0, -1.49, 10.8);
   const near = x < 0 ? 1 : -1;
+  const size = p.look?.earSize ?? 1;
+  const stalk = p.look?.earColor || v.colors.base;
   for (const s of [-near, near]) {
     const a = v.yaw - s * .73;
     const glance = .47 * sin(6.31 * p.time + s) * v.idle;
-    const xx = 9.67 * cos(a) + s * (2.1 + glance) + .53 * p.gazeX;
-    const yy = -7.48 - 1.74 * s * x + glance + 3.34 * v.rest;
-    arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, ink, 4.83);
-    arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, hermit.base, 3.16);
-    oval(c, xx, yy, 4.18, 4.61, sin(a) <= -.5 ? hermit.light : cream, .99);
+    const xx = 9.67 * cos(a) + s * (2.1 * size + glance) + .53 * p.gazeX;
+    const yy = -7.48 - 5.72 * (size - 1) - 1.74 * s * x + glance + 3.34 * v.rest;
+    arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, ink, 1.67 + 3.16 * size);
+    arc(c, 5.95 * cos(a), 1.63, xx, -5.87, xx, yy, stalk, 3.16 * size);
+    // The stalk's rim is visible even when its shaft is hidden by the shell.
+    const rim = p.look?.earColor;
+    oval(c, xx, yy, 4.18, 4.61, rim || (sin(a) <= -.5 ? v.colors.light : cream), .99);
+    if (rim && sin(a) > -.5) oval(c, xx, yy, 3.59, 4.02, cream);
     if (sin(a) <= -.5) continue;
     c.save();
     c.translate(xx + .84 * x, yy + .11);
@@ -284,7 +303,7 @@ function crabHead(c, p, v, iris) {
     eye(c, p, iris, '#3eb9e0', 1.03, false);
     c.restore();
   }
-  oval(c, 0, 1.48, 11.62, 6.83, coat(c, hermit, 7.91), 1.04);
+  oval(c, 0, 1.48, 11.62, 6.83, coat(c, v.colors, 7.91), 1.04);
   for (const s of sides) {
     oval(c, 7.41 * s, 1.59, 2.12, 1.17, '#ffada0');
     oval(c, 7.41 * s, 1.21, .51, .44, '#ffead0');
@@ -325,11 +344,11 @@ function claw(c, p, v, side, raise, press) {
     c.lineTo(.25 * s, -2.11);
     c.lineTo(.69 * s, -1.21);
     c.lineTo(-s * .24, .35);
-    paint(c, s > 0 ? hermit.base : '#ff8252', .87);
+    paint(c, s > 0 ? v.colors.base : tint('#ff8252', p.look?.coatColor, hermit.base), .87);
     arc(c, s * 3.29, -2.29, s * 3.81, -1.25, s * 3.54, -.35, '#ffd68e', .72);
     c.restore();
   }
-  oval(c, -.15, 1.42, 2.96, 1.45, hermit.shade);
+  oval(c, -.15, 1.42, 2.96, 1.45, v.colors.shade);
   c.restore();
 }
 
@@ -345,12 +364,12 @@ function crabLegs(c, p, v) {
       const knee = s * (15.86 - i * 2.88) + v.x * .47 * reach;
       const joint = v.by + i * 2.36 - 1.17 - .73 * step.lift * v.walk;
       for (const outline of [true, false]) {
-        const color = outline ? ink : i === 1 ? hermit.base : hermit.shade;
+        const color = outline ? ink : i === 1 ? v.colors.base : v.colors.shade;
         const extra = outline ? 1.69 : 0;
         arc(c, root, v.by + 4.56, .5 * (root + knee), joint, knee, joint, color, 2.68 + extra);
         arc(c, knee, joint, knee + 2.06 * s, y - 3.35, foot, y, color, 1.83 + extra);
       }
-      oval(c, knee, joint - .29, .97, .47, hermit.light);
+      oval(c, knee, joint - .29, .97, .47, v.colors.light);
     }
   }
 }
@@ -462,7 +481,7 @@ function barrel(c, p, v, iris) {
   c.clip();
   const front = unit(1.15 + z * 1.62);
   if (front) oval(c, x * (w - 2.76), h * .51, w * .71 * front, h * .87,
-    small ? cream : '#ebb67c');
+    small ? cream : tint('#ebb67c', p.look?.coatColor, capybara.base));
   c.restore();
   if (!small && abs(x) > .58) {
     for (let i = 0; i < 3; i++) {
@@ -482,8 +501,8 @@ function barrel(c, p, v, iris) {
 }
 
 export function drawShore(c, p, iris, pet) {
-  const colors = coats[pet];
-  const small = colors === hamster, crab = colors === hermit;
+  const colors = pigments(coats[pet], p.look?.coatColor);
+  const small = pet === 'hamster', crab = pet === 'hermit';
   const { stride, time, travel, sprint, stretch, sleep, drag, purr, gazeX, gazeY } = p;
   const x = cos(p.facing), z = sin(p.facing);
   const near = x < 0 ? 1 : -1;
