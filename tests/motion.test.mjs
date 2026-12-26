@@ -155,3 +155,23 @@ test('action keyframes use elapsed seconds and release their pose channels', () 
   advance(scene, .5);
   assert.ok(Math.abs(pose.spin) < .01 && pose.paw === 0);
 });
+
+test('rapid presses complete in order and a held drag supersedes pending taps', () => {
+  const scene = createMotion();
+  scene.swat(-1);
+  scene.swat(1);
+  scene.swat(0);
+  const hits = [];
+  let prior = false;
+  for (let i = 0; i < 70; i++) {
+    const pose = advance(scene, 1 / 60, { dx: 35 });
+    if (pose.attack === 1 && !prior) hits.push(pose.side);
+    prior = pose.attack === 1;
+  }
+  assert.deepEqual(hits, [-1, 1, 0]);
+  scene.swat(1);
+  scene.swat(-1);
+  const aim = advance(scene, .28, { dragging: true, pressed: true });
+  assert.equal(aim.side, 0);
+  assert.equal(aim.attack, 1);
+});

@@ -9,6 +9,7 @@ const smooth = (value, target, rate, dt) => target + (value - target) * exp(-rat
 
 export function createMotion() {
   const pose = {};
+  const repeats = [];
   let turn, nextBlink, wake, strike, wait, held;
 
   function reset() {
@@ -20,15 +21,25 @@ export function createMotion() {
     });
     turn = wake = wait = 0;
     strike = null;
+    repeats.length = 0;
     held = false;
     nextBlink = 2.2;
   }
 
   // Latch a down edge independently of the held state. Even a down/up pair
   // between display frames gets a complete lift, contact and recovery.
-  function swat(side) {
+  function begin(side) {
     strike = wait = 0;
     pose.side = side;
+  }
+
+  function swat(side) {
+    // Let fast double-clicks finish their first contact. Discard stale taps
+    // if the device sends more events than the pet can physically perform.
+    if (strike !== null && strike < .19) {
+      if (repeats.length === 2) repeats.shift();
+      repeats.push(side);
+    } else begin(side);
   }
 
   function step(dt, state) {
@@ -46,8 +57,9 @@ export function createMotion() {
     const distance = hypot(dx, dy);
     const watching = !action && !sleeping && distance > 1;
 
-    if (pressed && !held) swat(side);
+    if (pressed && !held && strike === null) begin(side);
     held = pressed;
+    if (action || dragging) repeats.length = 0;
     if (action) strike = null;
     if (strike !== null) {
       if (dragging) pose.side = 0;
@@ -57,6 +69,7 @@ export function createMotion() {
         wait += strike - .08;
         strike = .08;
       }
+      if (repeats.length && strike >= .19) begin(repeats.shift());
       if (pressed) strike = min(strike, .23);
       if (strike >= .45) strike = null;
     }
