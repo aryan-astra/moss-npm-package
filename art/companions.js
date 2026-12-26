@@ -7,6 +7,8 @@ import { drawBear } from './bears.js';
 import { drawPond } from './pond.js';
 import { drawSongbird } from './songbirds.js';
 import { drawWoodland } from './woodland.js';
+import { drawShore } from './shore.js';
+import { drawWetland } from './wetlands.js';
 
 const { PI, sin, cos, min, max } = Math;
 const tau = PI * 2;
@@ -21,11 +23,21 @@ const artists = {
   maple: drawBear, ember: drawCanid, boba: drawBear, soot: drawFeline,
   skipper: drawPond, ayush: drawSongbird, pipkin: drawWoodland, bramble: drawWoodland,
   ducky: drawDuck, midnight: drawCat,
+  tiger: drawFeline, lion: drawFeline, wolf: drawCanid, capybara: drawShore,
+  persian: drawFeline, sphynx: drawFeline, bengal: drawFeline, ragdoll: drawFeline,
+  munchkin: drawFeline, shorthair: drawFeline, bobtail: drawFeline, fold: drawFeline,
+  spitz: drawCanid, collie: drawCanid, terrier: drawCanid, hermit: drawShore,
+  frog: drawWetland, axolotl: drawWetland, pug: drawCanid, dachshund: drawCanid,
+  retriever: drawCanid, hamster: drawShore,
 };
 export const petNames = Object.freeze(Object.keys(artists));
 const labels = {};
 for (const id of petNames) labels[id] = id[0].toUpperCase() + id.slice(1);
-export const petLabels = Object.freeze(labels);
+export const petLabels = Object.freeze(Object.assign(labels, {
+  shorthair: 'British Shorthair', bobtail: 'Japanese Bobtail', fold: 'Scottish Fold',
+  collie: 'Border Collie', terrier: 'Jack Russell', hermit: 'Hermit Crab',
+  retriever: 'Golden Retriever', hamster: 'Golden Hamster',
+}));
 
 export function sparkle(c, x, y, size) {
   c.beginPath();

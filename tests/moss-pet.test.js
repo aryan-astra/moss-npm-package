@@ -18,6 +18,9 @@ test('server-side import exposes the pet controls without a DOM', async () => {
 const pets = [
   'ducky', 'midnight', 'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
   'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
+  'tiger', 'lion', 'wolf', 'capybara', 'persian', 'sphynx', 'bengal', 'ragdoll',
+  'munchkin', 'shorthair', 'bobtail', 'fold', 'spitz', 'collie', 'terrier', 'hermit',
+  'frog', 'axolotl', 'pug', 'dachshund', 'retriever', 'hamster',
 ];
 
 test('gallery labels cover each public pet identifier exactly once', () => {
@@ -26,6 +29,8 @@ test('gallery labels cover each public pet identifier exactly once', () => {
   assert.equal(new Set(Object.values(petLabels)).size, petNames.length);
   assert.ok(Object.isFrozen(petLabels) && Object.isFrozen(petNames));
   assert.equal(petLabels.midnight, 'Midnight');
+  assert.equal(petLabels.collie, 'Border Collie');
+  assert.equal(petLabels.bobtail, 'Japanese Bobtail');
 });
 
 test('every pet draws continuous paths in both styles without a DOM or sprite sheet', () => {
