@@ -1,6 +1,6 @@
 {
   "name": "@aryan-astra/moss-pet",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "18 live vector pets with two art styles, a throwable yarn ball and optional sounds.",
   "type": "module",
   "main": "./moss-pet.js",
