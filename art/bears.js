@@ -1,0 +1,351 @@
+// Maple and Boba share a short-legged gait. Local coordinates run from the
+// soles at zero to the ears at -39, with the viewer just above the ground.
+const { PI, abs, cos, max, min, sin, sqrt } = Math;
+const tau = 2 * PI;
+const sides = [-1, 1];
+const ink = '#301f32';
+const clamp = v => min(1, max(0, v));
+
+function fill(c, color, line = 0) {
+  c.closePath();
+  c.fillStyle = color;
+  c.fill();
+  if (line) {
+    c.strokeStyle = ink;
+    c.lineWidth = line;
+    c.stroke();
+  }
+}
+
+function oval(c, x, y, w, h, color, line = 0, angle = 0) {
+  c.beginPath();
+  c.ellipse(x, y, w, h, angle, 0, tau);
+  fill(c, color, line);
+}
+
+function stroke(c, color, width) {
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.stroke();
+}
+
+function pin(c, panda) {
+  if (panda) {
+    // Two folded bamboo leaves tucked behind a golden button.
+    for (const s of sides) {
+      c.save();
+      c.rotate(s * .66);
+      c.beginPath();
+      c.moveTo(0, .5);
+      c.quadraticCurveTo(-3.4, -2.3, 0, -6.2);
+      c.quadraticCurveTo(3.6, -2.4, 0, .5);
+      fill(c, s > 0 ? '#85e6a2' : '#36bb91', .66);
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(0, -3.5);
+      stroke(c, '#207c67', .48);
+      c.restore();
+    }
+    oval(c, 0, 0, 1.26, 1.23, '#ffd66a', .6);
+  } else {
+    c.beginPath();
+    c.moveTo(0, -5.1);
+    c.lineTo(-1.21, -2.55);
+    c.lineTo(-2.47, -3.45);
+    c.lineTo(-2.1, -1.04);
+    c.lineTo(-3.96, -1.38);
+    c.lineTo(-3.48, -.21);
+    c.lineTo(-4.25, .3);
+    c.lineTo(-1.86, 1.44);
+    c.lineTo(-2.3, 2.38);
+    c.lineTo(0, 1.82);
+    c.lineTo(2.3, 2.38);
+    c.lineTo(1.86, 1.44);
+    c.lineTo(4.25, .3);
+    c.lineTo(3.48, -.21);
+    c.lineTo(3.96, -1.38);
+    c.lineTo(2.1, -1.04);
+    c.lineTo(2.47, -3.45);
+    c.lineTo(1.21, -2.55);
+    fill(c, '#ff6541', .64);
+    c.beginPath();
+    c.moveTo(0, 2.95);
+    c.lineTo(0, -2.55);
+    c.moveTo(-1.92, .06);
+    c.lineTo(0, 1.1);
+    c.lineTo(1.92, .06);
+    stroke(c, '#ffce65', .62);
+  }
+}
+
+function eye(c, p, iris, panda, s) {
+  const delight = max(p.purr, p.stretch);
+  const shut = max(p.blink, clamp(2.3 * p.sleep), clamp(3 * delight));
+  const lid = panda ? '#fff4df' : ink;
+  if (panda) oval(c, .4 * s, .25, 3.75, 4.44, '#393042', 0, .64 * s);
+  const blush = iris ? 1 : delight;
+  if (blush > .01) {
+    oval(c, s * 1.38, 3.78, (1.87 + .66 * delight) * blush, .86, '#ff8792');
+    oval(c, s * 1.03, 3.55, .53 * blush, .23, '#ffdae2');
+  }
+  if (p.dizzy > .35 && p.dizzy < 1.85) {
+    c.beginPath();
+    for (let i = 0; i <= 27; i++) {
+      const a = i * .43 + p.time * 3;
+      const r = .11 + i * .093;
+      if (i) c.lineTo(r * cos(a), r * sin(a));
+      else c.moveTo(r * cos(a), r * sin(a));
+    }
+    stroke(c, lid, .79);
+    return;
+  }
+  if (shut > .88) {
+    const lift = clamp(delight * 4);
+    c.beginPath();
+    c.moveTo(-2.1, .54 * lift);
+    c.quadraticCurveTo(0, 1.56 - 4.5 * lift, 2.1, .54 * lift);
+    stroke(c, lid, .92);
+    return;
+  }
+  c.translate(.36 * p.gazeX, .39 * p.gazeY);
+  c.scale(1, 1 - shut);
+  if (iris) {
+    c.beginPath();
+    c.moveTo(-s * 2.57, -.84);
+    c.quadraticCurveTo(0, -4.86, s * 3.02, -2.23);
+    c.lineTo(s * 4.01, -2.61);
+    c.quadraticCurveTo(s * 3.53, -.96, s * 2.64, -.78);
+    fill(c, '#29172d');
+    c.scale(2.77, 3.05);
+    iris(c, p, panda ? '#4cdda6' : '#ff9c32');
+  } else {
+    oval(c, 0, 0, 2.2, 2.51, '#211526');
+    oval(c, .2, 1.26, 1.24, .83, '#a75c38');
+    oval(c, 0, -.38, 1.75, 1.8, '#211526');
+    oval(c, -.69, -.89, .79, .85, '#fffefa');
+    oval(c, 1, .63, .38, .37, '#fffefa');
+  }
+}
+
+function snout(c, p, x, z, panda, cream) {
+  // The nose rolls over the silhouette a little after the far eye.
+  const visible = clamp(1 + 2.24 * z);
+  if (!visible) return;
+  c.save();
+  c.translate(x * (9.91 + 1.7 * x * x), 4.05 + .5 * p.gazeY - .75 * p.purr);
+  c.scale((.67 + .33 * max(z, 0)) * visible, .44 + .56 * visible);
+  oval(c, 0, 0, 4.45, 3.53, cream, .74 * abs(x) ** 5);
+  c.translate(x * 1.65, -.25);
+  const open = max(p.paw, p.purr, p.drag);
+  if (open > .08) oval(c, 0, .84, .95, 1.46 * open, '#fa737e', .55);
+  c.beginPath();
+  c.moveTo(0, -.63);
+  c.lineTo(0, .36);
+  c.quadraticCurveTo(-1.1, 1.58, -2.12, .53);
+  c.moveTo(0, .36);
+  c.quadraticCurveTo(1.1, 1.58, 2.12, .53);
+  stroke(c, ink, .61);
+  c.beginPath();
+  c.moveTo(-1.91, -1.36);
+  c.bezierCurveTo(-2.34, -3.33, 2.34, -3.33, 1.91, -1.36);
+  c.quadraticCurveTo(0, 1.37, -1.91, -1.36);
+  fill(c, ink);
+  oval(c, -.54, -2, .67, .28, panda ? '#cfbbca' : '#ffcca2');
+  c.restore();
+}
+
+function head(c, p, iris, panda, fur, cream, shade, sway) {
+  const x = cos(p.facing), z = sin(p.facing);
+  const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + (.12 + .2 * p.purr) * x;
+  const turn = cos(yaw), front = sin(yaw);
+  const earX = s => s * (8.88 - 3.19 * turn * turn) - 2.42 * turn;
+  const earY = s => -7.85 - 1.17 * turn * s + .55 * sway * s
+    + .58 * max(0, sin(p.time * 2 + s)) ** 22 + 1.22 * p.sleep;
+  c.anchor?.('head', 0, 0, 11.8);
+  for (const s of sides) {
+    const ex = earX(s), ey = earY(s);
+    oval(c, ex, ey, 4.76, 4.77, panda ? '#352c40' : fur, .92);
+    oval(c, ex + turn * .67, ey + .24, 2.91, 2.95, panda ? '#634257' : '#a95240');
+    oval(c, ex + turn * .7, ey + .97, 2.65, 2.23, panda ? '#976178' : '#ed946e');
+  }
+  // Round cranium, with fuller cheeks below the eyes.
+  c.beginPath();
+  c.moveTo(0, -10.6);
+  c.bezierCurveTo(8.33, -10.6, 11.36, -6.16, 12.45, -.28);
+  c.bezierCurveTo(14.12, 7.6, 7.28, 10.2, 0, 10.2);
+  c.bezierCurveTo(-7.28, 10.2, -14.12, 7.6, -12.45, -.28);
+  c.bezierCurveTo(-11.36, -6.16, -8.33, -10.6, 0, -10.6);
+  fill(c, shade, .94);
+  c.beginPath();
+  c.moveTo(-12.1, .75);
+  c.bezierCurveTo(-11.6, -5.5, -8.08, -10.12, 0, -10.12);
+  c.bezierCurveTo(7.62, -10.12, 11, -6.28, 11.92, -.36);
+  c.bezierCurveTo(13.56, 9, -11.62, 12.21, -12.1, .75);
+  fill(c, fur);
+  oval(c, -3.26, -8.11, 2.17, .65, panda ? '#ffffff' : '#f0ae75', 0, -.24);
+  oval(c, -6.34, -7.08, .57, .46, panda ? '#ffffff' : '#f0ae75');
+  for (const s of sides) {
+    const a = yaw - s * .51;
+    const visible = min(sin(a), .76 + 1.78 * front);
+    if (visible <= .005) continue;
+    c.save();
+    // On the way out of view, roll each patch back to the rim of the cheek.
+    const radius = 10.39 - 1.72 * turn * turn + 6.05 * min(.46, max(0, -front));
+    c.translate(radius * cos(a), -.13 + .68 * turn * s);
+    c.scale(sqrt(visible), min(1, 3.71 * sqrt(visible)));
+    eye(c, p, iris, panda, s);
+    c.restore();
+  }
+  snout(c, p, turn, front, panda, cream);
+  if (iris) {
+    const visible = clamp((front + .47 * turn + .17) * 1.65);
+    if (visible > .01) {
+      c.save();
+      c.translate(earX(-1) + 1.67, earY(-1) + .88);
+      c.rotate(-.44 + .12 * sway);
+      c.scale(visible * .91, visible * .91);
+      pin(c, panda);
+      c.restore();
+    }
+  }
+}
+
+// The limb contour follows the line between shoulder and wrist. A heel
+// pivot keeps the toes flat on the ground as the shoulder rolls above them.
+function leg(c, ax, ay, fx, fy, angle, reach, color, sock, panda, fore) {
+  const dx = fx - ax, dy = fy - ay;
+  const length = sqrt(dx * dx + dy * dy);
+  const thick = fore ? 3.64 : 4.28;
+  c.save();
+  c.translate(ax, ay);
+  c.rotate(Math.atan2(-dx, dy));
+  c.beginPath();
+  c.moveTo(-thick, -.4);
+  c.bezierCurveTo(-thick - .66, length * .19, -3.87, length * .7, -2.9, length);
+  c.quadraticCurveTo(0, length + 3.65, 2.92, length);
+  c.bezierCurveTo(3.87, length * .77, thick + .5, length * .32, thick, -.4);
+  if (panda) c.bezierCurveTo(thick - .44, -5.22, -thick + .64, -5.22, -thick, -.4);
+  stroke(c, ink, 1.65);
+  if (!panda) c.bezierCurveTo(thick - .94, -2.68, -thick + .64, -2.68, -thick, -.4);
+  fill(c, color);
+  c.beginPath();
+  c.moveTo(-thick + .25, .51);
+  c.quadraticCurveTo(-thick + .63, length * .76, 1.89, length * .91);
+  c.lineTo(-2.54, length);
+  c.quadraticCurveTo(-thick + .12, length * .72, -thick + .25, .51);
+  fill(c, panda ? '#2c2439' : '#af6340');
+  c.restore();
+  c.save();
+  c.translate(fx, fy);
+  c.rotate(angle);
+  c.scale(1 + .11 * reach, 1 + .36 * reach);
+  c.beginPath();
+  c.moveTo(-3.65, .09);
+  c.bezierCurveTo(-3.65, -3.69, 3.65, -3.69, 3.65, .09);
+  c.bezierCurveTo(3.65, 2.55, 2.06, 2.72, 1.24, 2.41);
+  c.quadraticCurveTo(0, 3.01, -1.24, 2.41);
+  c.bezierCurveTo(-2.06, 2.72, -3.65, 2.55, -3.65, .09);
+  fill(c, sock, panda ? .5 : .66);
+  if (panda) oval(c, -1.22, -1.58, 1.04, .42, '#594b65', 0, -.28);
+  if (reach > .03) {
+    c.save();
+    c.scale(reach, reach);
+    const pad = panda ? '#f5a0aa' : '#d96e61';
+    oval(c, 0, .61, 1.76, 1.01, pad);
+    for (let i = -1; i <= 1; i++) oval(c, i * 1.59, -1.22 + .34 * abs(i), .63, .61, pad);
+    c.restore();
+  } else {
+    for (const s of sides) {
+      c.beginPath();
+      c.moveTo(s * 1.24, 2.41);
+      c.quadraticCurveTo(s * 1.42, 1.94, s * 1.14, 1.51);
+      stroke(c, ink, .52);
+    }
+  }
+  c.restore();
+}
+
+export function drawBear(c, p, eyes, pet) {
+  const panda = pet === 'boba';
+  const fur = panda ? '#fff8e9' : eyes ? '#db8952' : '#c5804e';
+  const shade = panda ? '#ded4d7' : eyes ? '#b56342' : '#a45e40';
+  const cream = panda ? '#fffef8' : '#ffdaa0';
+  const { time, stride, travel, sprint, sleep, stretch, drag, paw, side, curl } = p;
+  const { climb = 0, lift = 0 } = p;
+  const x = cos(p.facing), z = sin(p.facing);
+  const tuck = max(sleep, curl);
+  const sit = p.sit * (1 - tuck) * (1 - stretch);
+  const bow = stretch * (1 - tuck);
+  const show = side === 0 ? paw : 0;
+  const sway = sin(stride) * travel;
+  const push = (.5 - .5 * cos(stride * 2 - .6)) * travel;
+  const bob = push * (1.26 + 1.74 * sprint) + 1.46 * show;
+  const breath = .38 * sin(time * 2.39);
+  const span = 1 + .13 * sprint * sway - .63 * sit - .67 * curl - .32 * sleep;
+  const bx = -2.05 * span * x + .99 * sway * z;
+  const by = -12.68 - bob + 2.34 * sit + 4.06 * sleep - breath - 1.16 * drag;
+  const w = 10.53 + 4.3 * x * x * span + .95 * tuck;
+  const h = 8.86 + .73 * sit + .88 * curl - 1.6 * sleep + .25 * breath;
+  const rump = bx - (w - .9) * x;
+  const wag = by - 2.87 - .6 * sway - .6 * sin(4.4 * time) - z * 3.15;
+  c.save();
+  c.lineJoin = c.lineCap = 'round';
+  function limbs(near) {
+    for (const end of sides) for (const s of sides) {
+      const fore = end > 0;
+      const depth = end * z - s * x;
+      const active = fore && (side === 0 || s === side) ? paw : 0;
+      const reach = max(active, fore ? climb : 0);
+      // The shoulder tucks into the flank as the paw passes behind it.
+      // Keep each foot opaque and on the same trajectory through the turn.
+      const layer = depth + 1.8 * reach;
+      if ((layer > -.13) !== near) continue;
+      const phase = stride + (s === 1 ? PI - 2.37 * sprint : 0) + (fore ? 0 : 2.94);
+      const drive = travel * (1 - tuck) * (1 - reach);
+      const strideX = drive * cos(phase) * (3.84 + 2.12 * sprint);
+      const high = max(0, -sin(phase)) * drive;
+      const axis = end * 6.04 * span;
+      const across = s * (4.77 + (fore ? 1.5 * sleep : 2.48 * sit));
+      const ax = bx + (axis + 1.4) * x + (across + (fore ? .87 : -.49) * s) * z;
+      const fold = 3.15 * clamp(1 - 1.69 * abs(layer + .13));
+      const ay = by + depth - end * (2.16 * sit - 2.2 * bow) - 1.96 * reach + fold;
+      const forward = axis + 1 + strideX + (fore ? 5.78 * bow + 3.5 * sleep : -2 * bow);
+      const tx = forward * x + across * z + .63 * drag * sin(time * 6.2 + s)
+        - (fore ? 1.42 * p.purr : 0) * s;
+      const ty = -3.86 + .18 * (forward * z - across * x)
+        - high * (3.22 + sprint) - 7.4 * curl - 2.2 * lift - (fore ? .85 : 0) * drag;
+      const fx = tx + (s * (16.44 + 1.64 * sin(time * 12)) + x - tx) * active + climb * s * 2;
+      const fy = ty + (-21.2 - 1.65 * sin(time * 9.1 + s) - ty) * active
+        - (fore ? 13.7 * climb + 4 * p.purr : 0);
+      const color = panda ? near ? '#3a3047' : '#292239' : near ? fur : shade;
+      const sock = panda ? color : near ? cream : '#e7b684';
+      const tilt = .33 * high * x * cos(phase) + .42 * reach * s + .24 * drag * s;
+      leg(c, ax, ay, fx, fy, tilt, reach, color, sock, panda, fore);
+      if (fore && s === (side || 1)) c.anchor?.('paw', fx, fy, 0);
+    }
+  }
+  limbs(false);
+  oval(c, rump, wag, 3.43, 3.28, fur, .9);
+  oval(c, bx, by, w, h, shade, .96);
+  oval(c, bx, by - 1.28, w - .48, h - 1.78, fur);
+  if (z > 0) oval(c, bx + 5.81 * x, by + 1.65, 6.23 * sqrt(z), 5.74, cream);
+  limbs(true);
+  if (z < 0) {
+    c.save();
+    c.globalAlpha = clamp(-3 * z);
+    oval(c, rump, wag, 3.43, 3.28, fur, .9);
+    c.restore();
+  }
+
+  const hx = (8.53 * span + 2.69 * bow) * x + 1.22 * z * sway + .56 * p.gazeX;
+  const hy = -24.78 - .65 * sit - .8 * bob - breath + .84 * (z - .92)
+    + 2.49 * sprint + 12.75 * sleep + 7.1 * curl + 7.46 * bow
+    + p.purr * (1.09 + .55 * sin(time * 10)) + .44 * p.gazeY;
+  c.translate(hx, hy);
+  c.rotate(p.tilt - .14 * x + .078 * sway * z + .22 * sleep + .13 * x * sprint + .12 * p.purr * sin(time * 8));
+  const squash = .034 * (push - .5 * travel) + .064 * sleep + .025 * p.purr;
+  const size = eyes ? 1.04 : 1;
+  c.scale(size + squash, size - squash);
+  head(c, p, eyes, panda, fur, cream, shade, sway);
+  c.restore();
+}
