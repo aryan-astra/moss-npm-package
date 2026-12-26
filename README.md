@@ -1,19 +1,19 @@
 # Moss for the web
 
-[Play with all 18 pets](https://getmoss.pages.dev/)
+[Play with all 40 pets](https://getmoss.pages.dev/)
 
-Add a pet to your page or give it a playground of its own. All 18 pets come in `original` and `anime` styles. In v0.4.0 every companion is drawn live on canvas. Each animal has its own gait, from Clover’s hops to Inky’s eight moving arms. They track your pointer with their eyes, lean into turns and roll when you scroll.
+Add a pet to your page or give it a playground of its own. Every companion is drawn live on canvas in `original` or `anime` style. Try Midnight’s walk, Clover’s paired hops and Inky’s rippling arms. Pets watch your pointer, lean into turns, reach for clicks and roll when you scroll. In v0.5.0 each planted paw remembers where it landed as the pet turns or brakes.
 
 ## Use the hosted module
 
 Paste both lines into the body of your page.
 
 ```html
-<script type="module" crossorigin="anonymous" src="https://getmoss.pages.dev/v0.4.0/moss-pet.js"></script>
-<moss-pet pet="ducky" variant="anime" size="80" yarn></moss-pet>
+<script type="module" crossorigin="anonymous" src="https://getmoss.pages.dev/v0.5.0/moss-pet.js"></script>
+<moss-pet pet="midnight" size="80" yarn></moss-pet>
 ```
 
-Move the pointer or tap a destination to lead your pet. Click or tap nearby for a pat, or rub the pointer across its face for dizzy eyes. Your pet naps after 15 seconds of inactivity. Clicks pass through the pet to the page.
+Move the pointer or tap a destination to lead your pet. Click or tap nearby for a pat. Rub the pointer gently across its face for a purr, or shake it quickly for dizzy eyes. Your pet stretches, then naps after 15 seconds of inactivity. Clicks pass through the pet to the page.
 
 With `yarn`, drag and flick the ball or tap it to toss. It bounces off edges, trails a loose thread and gradually slows down. Your pet chases it and can bat it once per throw. With the ball focused, press Enter or Space to toss it and Escape to put it back.
 
@@ -38,8 +38,8 @@ import '@aryan-astra/moss-pet';
 ### Bundling and self-hosting
 
 - **JavaScript** — Let your bundler follow the imports into `art/*.js`. If serving the files directly, keep `moss-pet.js` alongside the complete `art/` and `sounds/` directories.
-- **Artwork** — The drawing functions render directly at the display resolution. No sprite sheets or image URLs are needed. Earlier embeds can keep their versioned script URL. When switching to v0.4.0 you can remove `asset-base`.
-- **Audio** — If you enable sound, make sure the build resolves `./sounds/*.mp3` relative to the emitted JavaScript module. If the bundler leaves these URLs unchanged, copy `sounds/` beside that module.
+- **Artwork** — The drawing functions render directly at the display resolution. No sprite sheets or image URLs are needed. Earlier embeds can keep their versioned script URL. When switching from a sprite release, remove `asset-base`.
+- **Audio** — The player in `art/sound.js` resolves `../sounds/*.mp3` against its own module URL. If your bundler leaves those URLs unchanged, copy `sounds/` one directory above the emitted audio module.
 
 ## Confine the pet to a container
 
@@ -50,7 +50,7 @@ import '@aryan-astra/moss-pet';
 <button type="button" id="hello">Say hello</button>
 <button type="button" id="pause">Pause</button>
 <script type="module">
-  import 'https://getmoss.pages.dev/v0.4.0/moss-pet.js';
+  import 'https://getmoss.pages.dev/v0.5.0/moss-pet.js';
   const buddy = document.querySelector('#buddy');
   const pause = document.querySelector('#pause');
   document.querySelector('#hello').onclick = () => buddy.play('wave');
@@ -77,13 +77,27 @@ import '@aryan-astra/moss-pet';
 | `paused` | absent | Pauses animation, yarn and audio |
 | `reduced-motion` | absent | Uses still poses and disables chasing and throws. Also honors the system preference. |
 
-Pet names are `ducky`, `midnight`, `snorlax`, `moss`, `pip`, `lark`, `inky`, `clover`, `puck`, `waffle`, `maple`, `ember`, `boba`, `soot`, `skipper`, `ayush`, `pipkin` and `bramble`.
+| Group | Values for `pet` |
+| --- | --- |
+| Cats | `midnight`, `snorlax`, `soot`, `persian`, `sphynx`, `bengal`, `ragdoll`, `munchkin`, `shorthair`, `bobtail`, `fold` |
+| Dogs | `pip`, `spitz`, `collie`, `terrier`, `pug`, `dachshund`, `retriever` |
+| Birds | `ducky`, `ayush`, `puck`, `waffle`, `skipper`, `lark` |
+| Wild | `tiger`, `lion`, `wolf`, `capybara`, `maple`, `ember`, `boba` |
+| Small | `moss`, `clover`, `inky`, `pipkin`, `bramble`, `hermit`, `frog`, `axolotl`, `hamster` |
+
+The package exports a typed catalog for building pickers. For example, `petLabels.collie` gives “Border Collie”.
+
+```js
+import { petNames, petLabels, petGroups } from '@aryan-astra/moss-pet';
+const cats = petGroups.cats.map(id => ({ id, name: petLabels[id] }));
+```
 
 Change options with `setAttribute()`. Remove a boolean attribute to turn it off. Even `sound="false"` enables sound.
 
 ## Methods and events
 
-- `play(action)` plays `'pat'`, `'dizzy'`, `'wave'`, `'dance'` or `'roll'` and resumes following. `'sleep'` and `'idle'` hold a pose. Unknown actions throw a `RangeError`.
+- `play(action)` plays `'pat'`, `'dizzy'`, `'wave'`, `'dance'`, `'jump'`, `'speak'` or `'roll'` and resumes following. `'sleep'`, `'busy'` and `'idle'` hold a pose. Unknown actions throw a `RangeError`.
+- `sleeping` reports whether your pet is asleep, including automatic naps.
 - `follow()` clears the current action. `home()` also resets the pet and ball to their starting positions.
 - `toss()` launches the ball when `yarn` is present and motion is enabled.
 - `pause()` and `resume()` set and remove `paused`.
@@ -95,12 +109,13 @@ All events bubble across shadow boundaries. Read their data from `event.detail`.
 | `moss-ready` | `{ pet, variant, src }` with an empty `src` for live pets |
 | `moss-error` | `{ pet, variant, src, message }` for invalid selections |
 | `moss-action` | `{ action }` when a reaction starts |
+| `moss-sleep` | `{ sleeping }` on entering or leaving a nap |
 | `moss-yarn` | `{ event }` with `'grab'`, `'throw'`, `'bat'` or `'rest'` |
 
 ## Development
 
 Run `npm test` with a modern Node.js installation. Run `npm pack --dry-run` to inspect the distributable. The JavaScript and type declarations need no build step.
 
-`art/companions.js` maps every identifier to its drawing function. Each receives a continuous pose from `art/motion.js`. Tests check the paths at successive 120 Hz samples in both styles. The Windows build uses the same drawing functions with native path rendering.
+`art/companions.js` maps every identifier to its drawing function. Each receives a continuous pose from `art/motion.js`. Tests check the paths at successive 120 Hz samples in both styles. The Windows and Android apps in [Moss](https://github.com/aryan-astra/Moss) use the same drawing functions.
 
 MIT licensed. Keep the [license notice](LICENSE) with redistributed copies.
