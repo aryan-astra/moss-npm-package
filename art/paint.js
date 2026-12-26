@@ -70,7 +70,8 @@ function reaction(c, p) {
   }
 }
 
-export function createPainter(canvas) {
+// Optional head output is in backing pixels, after every local transform.
+export function createPainter(canvas, head) {
   const stamp = canvas.ownerDocument.createElement('canvas');
   const c = canvas.getContext('2d');
   const sprite = stamp.getContext('2d');
@@ -81,9 +82,16 @@ export function createPainter(canvas) {
   const footprints = [];
   sprite.anchor = (kind, x, y, weight) => {
     const foot = kind === 'foot' && weight > 0;
-    if (!foot && (kind !== 'paw' || !contact)) return;
+    const face = head && kind === 'head';
+    if (!foot && !face && (kind !== 'paw' || !contact)) return;
     const m = sprite.getTransform();
     const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+    if (face) {
+      head.x = px;
+      head.y = py;
+      head.radius = weight * Math.hypot(m.a, m.b);
+      return;
+    }
     if (foot) {
       footprints.push(px, py, weight);
       return;
@@ -108,6 +116,7 @@ export function createPainter(canvas) {
 
   return (pet, p, variant, rise = 0) => {
     footprints.length = 0;
+    if (head) head.radius = 0;
     contact = p.attack > 0 ? { x: 0, y: 0, count: 0 } : null;
     const { width, height } = canvas;
     if (!width || !height) return;

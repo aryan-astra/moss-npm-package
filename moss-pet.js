@@ -42,6 +42,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #size = 80;
   #speed = 1;
   #body = { x: 0, y: 0, vx: 0, vy: 0 };
+  #head = { x: 0, y: 0, radius: 0 };
   #direction = 1;
   #target;
   #rub;
@@ -176,7 +177,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       return fail('Unknown Moss pet or variant');
     }
     this.#live = { pet, variant };
-    this.#painter ??= createPainter(this.#canvas);
+    this.#painter ??= createPainter(this.#canvas, this.#head);
     this.#canvas.hidden = false;
     this.#layout();
     this.#emit('moss-ready', detail);
@@ -262,7 +263,10 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
     // The resting cursor is half a body length away. Only a direct click
     // on the head or torso pets it, so a normal click can still reach out.
-    const near = Math.hypot((x - this.#body.x) / .32, (y - this.#body.y) / .4) < this.#size;
+    const head = this.#head;
+    const near = Math.hypot((x - this.#body.x) / .32, (y - this.#body.y) / .4) < this.#size ||
+      (Math.hypot(x - head.x, y - head.y) < head.radius &&
+        Math.hypot(x - this.#body.x, y - this.#body.y) < .48 * this.#size);
     if (click && near) return this.play('pat');
     if (this.#reduced || this.#toy?.active) return;
     if (down) {
@@ -453,15 +457,20 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#canvas.style.height = (2 * inset * canvasHeight / this.#canvas.width) + 'px';
     }
     const hit = this.#painter(this.#live.pet, pose, this.#live.variant, rise * 69 / (2 * inset));
-    if (hit && !reduced) {
-      // A small follow-through closes the gap on high swats without
-      // stretching a limb. Never move the logical target or chase the hand.
-      const dx = pose.aimX - hit.x, dy = pose.aimY - hit.y;
-      const weight = pose.attack ** 2 * this.#size * 1.65 / 69;
-      const lean = weight * Math.min(1, 10 / Math.max(.01, Math.hypot(dx, dy)));
+    if (hit && this.#target && !reduced) {
+      // The limb aims within its joint limits. Close the last gap to the
+      // actual cursor with the body, independently of the pursuit spring.
+      const unit = 2 * inset / 69;
+      const dx = this.#target.x - x - hit.x * unit;
+      const dy = this.#target.y - y - (hit.y + 2.7) * unit;
+      const lean = pose.attack ** 2 * Math.min(1, 13 * unit / Math.max(.01, Math.hypot(dx, dy)));
       x = clamp(x + lean * dx, this.#size * .74, this.#width - this.#size * .74);
       y = clamp(y + lean * dy, this.#size * .68, this.#height - this.#size * .65);
     }
+    const scale = 2 * inset / this.#canvas.width;
+    this.#head.x = x - inset + this.#head.x * scale;
+    this.#head.y = y - inset + this.#head.y * scale;
+    this.#head.radius *= scale;
     this.#canvas.style.transform = `translate3d(${x - inset}px,${y - inset}px,0)`;
 
     const sleeping = pose.action === 'sleep';
