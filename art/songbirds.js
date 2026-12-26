@@ -94,51 +94,46 @@ function tail(c, colors, x, z, rise, flight) {
   }
 }
 
-// A rounded shoulder, then three separate primaries. The wrist leads the tip
-// on each downstroke and the trailing edge fans out as the wing opens.
-function wing(c, colors, p, s, x, z, hop, flight, beat, reach, contact) {
-  const open = max(p.stretch, p.drag, reach);
-  const spread = max(flight, open);
-  const side = s * z;
-  const flap = sin(beat);
-  const flutter = sin(25 * p.time) * p.drag;
-  const active = p.side && reach;
-  const outward = active ? mix(side, p.side, reach) : side;
-  const shoulder = mix(7.6 * side, 8.1 * outward, open);
-  const sweep = 6.6 + 2 * hop + 1.3 * sin(beat - .6) * flight;
-  const fan = mix(2.4 + 4 * hop, 16.8 - 3.8 * flap * flap, flight);
-  const dx = mix(side * fan - x * sweep, outward * 13 - x * (active ? 0 : 5), open);
-  const dy = mix(mix(7.4 - 3.6 * hop, -13 * flap - 1.6, flight),
-    active ? 2 : -11 - 3 * flutter, open);
-  c.save();
-  c.translate(shoulder, -2.4 - 1.55 * s * x);
-  c.rotate(atan2(dy, dx));
+// The three primaries unfurl as the wrist opens. The center feather ends
+// exactly at the contact point, even when the outer feathers bend back.
+function wing(c, colors, shoulder, height, dx, dy, bend, spread, contact) {
   const tip = hypot(dx, dy);
-  const bend = side * (flight * 2.65 * cos(beat) - open * 1.8);
-  const w = 3.45 + 1.3 * spread;
+  bend = max(-.43 * tip, min(.43 * tip, bend));
+  const w = 3.4 + .68 * spread;
+  const fan = min(tip * .24, 1.3 + .95 * spread);
+  const split = max(.47 * tip, tip - 2.5 - spread * 1.47);
+  const sweep = bend * min(.51, 5.35 / max(1, tip));
+  c.save();
+  c.translate(shoulder, height);
+  c.rotate(atan2(dy, dx));
   c.beginPath();
   c.moveTo(0, -w);
-  c.quadraticCurveTo(tip * .58, -w - 1 + bend, tip - 1, -w + .35);
-  c.quadraticCurveTo(tip + 2.8, -w + 1.1, tip - .74, -1.32);
-  c.quadraticCurveTo(tip + 3.55, 0, tip - .74, 1.32);
-  c.quadraticCurveTo(tip + 2.8, w - 1.1, tip - 1, w - .35);
-  c.quadraticCurveTo(tip * .58, w + 1 + bend, 0, w);
-  c.bezierCurveTo(-4.3, w, -4.3, -w, 0, -w);
+  c.quadraticCurveTo(.56 * tip, bend - w - 1.1, tip - fan - 1.1, sweep - w + .2);
+  c.quadraticCurveTo(tip + .78 - .46 * sweep, .56 * sweep - w + .82, split, sweep - 1.12);
+  c.bezierCurveTo(tip - .7, -1.83, tip, -1.08, tip, 0);
+  c.bezierCurveTo(tip, 1.08, tip - .7, 1.83, split, sweep + 1.12);
+  c.quadraticCurveTo(tip + .78 + .46 * sweep, .56 * sweep + w - .82, tip - fan - 1.1, sweep + w - .2);
+  c.quadraticCurveTo(.56 * tip, bend + w + 1.1, 0, w);
+  c.bezierCurveTo(-4.48, w, -4.48, -w, 0, -w);
   paint(c, colors.wing);
   for (const i of sides) {
     c.beginPath();
-    c.moveTo(tip - .74, i * 1.32);
-    c.quadraticCurveTo(tip * .71, i * 1.82 + bend * .35, tip * .57, i * 1.45 + bend * .55);
-    c.lineWidth = .6;
+    c.moveTo(split, i * 1.12 + sweep);
+    c.quadraticCurveTo(split * .84, i * 1.82 + bend * .41, split * .7, i * 1.47 + bend * .48);
+    c.lineWidth = .56;
     c.stroke();
   }
+  // A light scalloped row of coverts overlaps the roots of the flight feathers.
+  const row = split * .44;
   c.beginPath();
-  c.moveTo(0, -2);
-  c.quadraticCurveTo(tip * .67, -1 + bend, tip * .3, bend * .45);
-  c.quadraticCurveTo(tip * .53, 2 + bend, 0, 1.72);
-  c.quadraticCurveTo(1.85, -.1, 0, -2);
+  c.moveTo(-1.25, -1.8);
+  c.quadraticCurveTo(row * .63, bend * .27 - 3.6, row, bend * .42 - 1.68);
+  c.quadraticCurveTo(row + .44, bend * .42 - 1, row - .81, bend * .35 - .68);
+  c.quadraticCurveTo(row + 1.6, bend * .47, row - .81, bend * .35 + .68);
+  c.quadraticCurveTo(row + 1.06, bend * .42 + 2.76, -1.25, 1.8);
+  c.quadraticCurveTo(-2.93, 0, -1.25, -1.8);
   paint(c, colors.crown, 0);
-  if (contact) c.anchor?.('paw', tip + 1, 0, 0);
+  if (contact) c.anchor?.('paw', tip, 0, 0);
   c.restore();
 }
 
@@ -176,6 +171,10 @@ function eyes(c, colors, p, yaw, iris) {
     c.translate(9.35 * cos(angle), 1.2 - visible * .62 + .86 * p.gazeY);
     c.scale(sqrt(visible), 1);
     oval(c, .57 * s, iris ? 3.45 : 2.72, 1.72, .77, colors.blush);
+    if (iris) {
+      oval(c, .86 * s, 3.32, .23, .36, colors.shine);
+      oval(c, 1.54 * s, 3.28, .21, .32, colors.shine);
+    }
     c.strokeStyle = '#231726';
     if (p.blink > .77 || p.sleep > .45 || p.purr > .15 || p.stretch > .55) {
       c.beginPath();
@@ -204,6 +203,7 @@ function eyes(c, colors, p, yaw, iris) {
         iris(c, p, colors.iris);
       } else {
         oval(c, 0, 0, 2.26, 2.57, '#171320');
+        oval(c, .14, 1.36, 1.34, .64, colors === ayush ? '#734417' : '#495486');
         oval(c, -.67, -.96, .78, .78, '#fff');
         oval(c, .86, .88, .38, .38, '#fff1c3');
       }
@@ -249,7 +249,11 @@ function head(c, colors, p, iris, yaw, flick, sing) {
   if (z < .18) beak(c, x, z, sing);
   oval(c, 0, 0, 11.15, 10.04, colors.crown, .96);
   bib(c, colors, x, z, 10.62, 9.5, 1.16);
-  oval(c, -4.66, -6.5, 1.31, .62, colors.shine);
+  c.save();
+  c.rotate(-.48);
+  oval(c, -.4, -8.1, 1.65, .66, colors.shine);
+  oval(c, -2.83, -7.61, .47, .42, colors.shine);
+  c.restore();
   eyes(c, colors, p, yaw, iris);
   if (z > -.15) {
     c.save();
@@ -263,54 +267,116 @@ function head(c, colors, p, iris, yaw, flick, sing) {
 export function drawSongbird(c, p, iris, pet) {
   const canary = pet === 'ayush';
   const colors = canary ? ayush : iris ? sky : lark;
-  const { time, stride, travel, sleep, stretch, drag, purr, curl } = p;
+  const { time, stride, travel, sleep, stretch, drag, purr, curl, aimX = 0, aimY = 0 } = p;
   const x = cos(p.facing), z = sin(p.facing);
   const rest = max(sleep, curl);
   const sit = p.sit * (1 - stretch) * (1 - rest);
-  const takeoff = p.flying ? 1 : unit(p.sprint * (canary ? 1.7 : 1.32)) * travel;
-  const flight = p.action === 'dance' ? 0 : p.lift ?? takeoff;
-  const beat = stride * (p.flying ? 1 : 2) + (canary ? .48 : 0);
+  const show = p.action === 'wave' || p.action === 'dance';
+  const tap = show ? 0 : p.paw;
+  const aimed = hypot(aimX, aimY) > .01;
+  const lead = p.side || (aimX < 0 ? -1 : 1);
+  const hit = aimed ? min(tap, p.attack ?? tap) : tap;
+  const wind = tap - hit;
+  const lean = hit * (aimed ? aimX / 23 : p.side) - .45 * wind * p.side;
+
+  // The desktop follower supplies airborne phase. On the web speed governs
+  // takeoff, and the swat's lift channel belongs to the raised wing.
+  const takeoff = p.flying ? p.lift ?? 1 : unit(p.sprint * (canary ? 1.7 : 1.32)) * travel;
+  const flight = p.action === 'dance' ? 0 : takeoff * (1 - max(tap, drag));
+  const phase = stride * (p.flying ? 1 : 2) + (canary ? .48 : 0);
+  const beat = phase + .16 * sin(phase);
+  const flap = sin(beat);
+  const fold = max(0, cos(beat));
   const ground = travel * (1 - flight);
   const hop = ground * max(0, .32 - .68 * cos(stride));
   const breath = .37 * sin(time * (canary ? 3.35 : 2.64));
-  const jump = hop * (canary ? 3.65 : 3.07) + flight * (4 - 1.14 * sin(beat - .8));
+  const jump = hop * (canary ? 3.65 : 3.07) + flight * (4 - 1.14 * sin(beat - .8)) + wind * 1.6;
   const chirp = max(0, sin(time * (canary ? 1.91 : 1.27) - 1.2)) ** 8 * (1 - rest);
   const sing = max(chirp * (.52 + .48 * sin(24 * time)), purr, p.paw, stretch);
   const sway = ground * sin(stride);
-  const wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2;
-  const headTurn = p.facing + .21 * (p.gazeY * x - p.gazeX * z) + chirp * (canary ? .08 : .28);
-  const arm = abs(x) > .6 ? -Math.sign(x) : (p.side || 1) * Math.sign(z);
+  const wag = .88 * sin(time * 3.66) + .86 * sway + chirp * 2 - 2 * hit + 1.24 * flight * sin(beat - 1);
+  const headTurn = p.facing + .21 * (p.gazeY * x - p.gazeX * z)
+    + chirp * (canary ? .08 : .28) + .29 * hit * x;
+  const scale = canary ? .94 : 1;
+  const bx = z * sway + 1.88 * lean;
+  const by = -14.25 - jump + 1.22 * sit + 4.3 * rest + breath + .95 * hit;
+  const tilt = .075 * sway * z + x * .21 * flight + .14 * lean;
 
   c.save();
   c.lineCap = c.lineJoin = 'round';
   c.strokeStyle = colors.ink;
-  if (canary) c.scale(.94, .94);
+  c.scale(scale, scale);
   feet(c, x, z, -2.66 * sway, jump, max(rest, flight, drag * .36));
-  c.translate(z * sway, -14.25 - jump + 1.22 * sit + 4.3 * rest + breath);
-  c.rotate(.075 * sway * z + x * .21 * flight);
+  c.translate(bx, by);
+  c.rotate(tilt);
   if (z >= 0) tail(c, colors, x, z, wag, flight);
-  function wings(far) {
-    for (const s of sides) {
+
+  // Solve the wing in screen-left/right order. A swipe starts with the
+  // wing high and clear of the cheek, then swings down onto the pointer.
+  function wings(layer) {
+    for (const hand of sides) {
+      const s = z < 0 ? -hand : hand;
+      const side = s * z;
+      const reach = max(drag, !p.side || hand === p.side ? tap : 0);
       const front = unit((.59 - x * s) / .14);
-      if (far ? front === 1 : front === 0) continue;
-      const reach = !p.side || s === arm ? p.paw : 0;
+      const active = reach > .015;
+      if (active !== (layer === 'reach')) continue;
+      if (layer === 'far' && front === 1 || layer === 'near' && front === 0) continue;
+
+      // Fold the wrist on the recovery stroke and let the feathers lag it.
+      const open = max(stretch, show ? p.paw : 0);
+      const span = mix(2.4 + 4 * hop, 17.28 - 3.54 * flap * flap - 2.9 * fold, flight);
+      const sweep = 6.6 + 2 * hop + flight * (1.4 - 1.9 * fold);
+      let shoulder = 7.6 * side;
+      let height = -2.4 - 1.55 * s * x - .9 * flight * sin(beat + .46);
+      let dx = mix(side * span - x * sweep, hand * 13.4 - x * 3, open);
+      let dy = mix(mix(7.4 - 3.6 * hop, -12.4 * flap - 1.6, flight), -11, open);
+      let bend = side * (flight * 3.55 * cos(beat) - open * 1.8);
+
+      if (active) {
+        const strike = hand === lead || !p.side ? hit : 0;
+        const flutter = drag * sin((canary ? 23 : 19) * time + hand * .36);
+        const crossing = unit(-hand * aimX / 18);
+        const elbow = reach * (2 - reach);
+        shoulder = mix(shoulder, hand * (7.84 - 3.75 * crossing * strike), elbow);
+        height = mix(height, .1 + .72 * flutter, elbow);
+        const upX = hand * (20.65 + .83 * drag);
+        const upY = -12.6 + 6.9 * flutter;
+        // Both wings stay distinct when carrying a target. Undo the body
+        // rotation here so contact stays planted as the bird leans forward.
+        const offset = p.side ? 1.64 * crossing : 2.65;
+        const tx = aimed ? (aimX + hand * offset) / scale - bx : hand * 23.3;
+        const ty = aimed ? (aimY - 18) / scale - by : -3.8 + 18 * max(-.4, min(.4, p.gazeY));
+        const targetX = tx * cos(tilt) + ty * sin(tilt);
+        const targetY = ty * cos(tilt) - tx * sin(tilt);
+        const grip = drag * (aimed ? .82 * unit(-hand * aimX / 14) : 1);
+        const press = strike * (1 - grip);
+        dx = mix(dx, upX - shoulder, elbow) + (targetX - upX) * press;
+        dy = mix(dy, upY - height, reach) + (targetY - upY) * press;
+        const arch = unit(-dy / 12);
+        bend = mix(bend, mix(.22 * dx, hand * 8.16, arch) + flutter, reach);
+      }
       c.save();
-      c.globalAlpha = far ? 1 : front;
-      const contact = s === arm && (far ? front === 0 : front > 0);
-      wing(c, colors, p, s, x, z, hop, flight, beat, reach, contact);
+      if (layer === 'near') c.globalAlpha = front;
+      const contact = hand === lead && (active || layer === (front ? 'near' : 'far'));
+      wing(c, colors, shoulder, height, dx, dy, bend, max(reach, flight, open), contact);
       c.restore();
     }
   }
-  wings(true);
+
+  wings('far');
   const width = 9.36 + 1.6 * abs(x);
   oval(c, 0, 0, width, 10, colors.crown, .96);
   bib(c, colors, x, z, width - .64, 9.36, 2.03);
   if (z < 0) tail(c, colors, x, z, wag, flight);
-  wings(false);
-  c.translate((3.54 + 2.35 * flight + rest) * x + .55 * p.gazeX,
-    -11.12 + breath + 1.03 * sway + 5.1 * rest - stretch + 1.4 * purr + flight);
+  wings('near');
+  c.save();
+  c.translate((3.54 + 2.35 * flight + rest - .88 * hit) * x + .55 * p.gazeX + .76 * lean,
+    -11.12 + breath + 1.03 * sway + 5.1 * rest - stretch + 1.4 * purr + flight + .8 * hit);
   c.rotate(p.tilt + .14 * sway + .4 * rest + chirp * (canary ? -.09 : -.22));
   if (iris) c.scale(1.05, 1.05);
-  head(c, colors, p, iris, headTurn, .18 * sway - .52 * x * flight - .29 * purr, sing);
+  head(c, colors, p, iris, headTurn, .18 * sway - .52 * x * flight - .29 * purr - .31 * lean, sing);
+  c.restore();
+  wings('reach');
   c.restore();
 }

@@ -68,38 +68,74 @@ function foot(c, p, s, x, z, up, tuck, climb) {
   c.restore();
 }
 
-function wing(c, p, coat, s, x, z, flap, climb, reach) {
+// Sweep up first, unfold the primaries, then set the tip on the pointer.
+// An arched leading edge keeps an overhead reach clear of the bird's face.
+function wing(c, p, coat, s, x, z, flap, climb, gesture) {
   const penguin = coat === coats.puck;
-  const lift = max(p.stretch, p.drag, p.side ? 0 : p.paw, climb * (.75 + .25 * s * sin(p.stride)));
   const side = s * z;
-  const shoulder = 8.95 * side + .35 * x;
   const beat = flap * (penguin ? .31 : .55);
   const sweep = x * abs(x) * (penguin ? .61 : 1.16) -
     side * (.26 + (penguin ? .32 : .69) * p.travel + beat);
-  const raise = -s * (2.35 + .25 * sin(12 * p.time + s * .4));
   const rest = (1 - p.sleep) * sweep + p.sleep * (.58 * side + x);
-  const angle = rest + (raise - rest) * lift;
+  const lift = max(p.stretch, climb * (.75 + .25 * s * sin(p.stride)));
+  const angle = rest + (-s * 2.35 - rest) * lift;
+  let ax = 8.95 * side + .35 * x, ay = -2.15 - 1.75 * s * x;
+  let length = 9.7 * (1 - .2 * p.curl - .13 * p.sleep);
+  let dx = -sin(angle) * length, dy = cos(angle) * length;
+  let bow = 0, fan = 0;
+  if (gesture) {
+    const { dir, raise, hit, targetX, targetY } = gesture;
+    const high = min(1, max(0, -targetY / 17));
+    const wind = 2.18 + .25 * sin(12 * p.time + dir * .4);
+    const wrist = angle + (-dir * wind - angle) * raise;
+    const across = min(1, max(0, -dir * targetX / 15)) * hit;
+    ax += (dir * (8.08 + 1.8 * high - 8.15 * across) - ax) * raise;
+    ay += (1.39 - 4.27 * high - ay) * raise;
+    dx = -sin(wrist) * (length + 1.37 * raise);
+    dy = cos(wrist) * (length + 1.37 * raise);
+    dx += (targetX - ax - dx) * hit;
+    dy += (targetY - ay - dy) * hit;
+    // Trace a low arc across the breast on a backhand, so the wing
+    // doesn't retract through its own shoulder halfway to contact.
+    dy += 31 * across * (1 - hit);
+    fan = raise;
+    length = sqrt(dx * dx + dy * dy);
+    if (length < 4.5) {
+      // Fold at the shoulder for taps inside the silhouette.
+      ax += dx - dir * 4.5;
+      dx = dir * 4.5;
+      length = sqrt(dx * dx + dy * dy);
+    }
+    bow = hit * (1.25 * dir * dx + 5.5 * dir * dy * high) / length;
+  }
   c.save();
-  c.translate(shoulder + (p.side * 8 - shoulder) * reach, -2.15 - 1.75 * s * x + reach);
-  c.rotate(angle + (-p.side * 1.81 - angle) * reach);
-  c.scale(s, 1 - .2 * p.curl - .13 * p.sleep);
+  c.translate(ax, ay);
+  c.rotate(Math.atan2(-dx, dy));
+  c.scale(s, 1);
+  const span = 3.32 + .69 * fan;
+  const end = length - 1.57;
+  const bend = bow * s;
   c.beginPath();
-  c.moveTo(-3.2, 1);
-  c.bezierCurveTo(-3.5, -4.6, 3.86, -3.94, 3.83, 1.3);
+  c.moveTo(-3.12, .9);
+  c.bezierCurveTo(-3.54, -4.86, 3.71, -4.01, 3.64, .94);
   if (penguin) {
-    c.bezierCurveTo(3.72, 11.28, -2.5, 14.21, -3.2, 1);
+    c.bezierCurveTo(3.86 + bend, length * .41, 2.93 + .24 * bend, length, 0, length);
+    c.bezierCurveTo(-2.92 + .24 * bend, length, -3.51 + bend, length * .42, -3.12, .9);
   } else {
-    c.quadraticCurveTo(4.4, 10, 1.53, 8.25);
-    c.quadraticCurveTo(-.1, 11.41, -1.52, 8.17);
-    c.quadraticCurveTo(-3.9, 9.05, -3.2, 1);
+    c.bezierCurveTo(span + bend, .38 * length, span + .46 * bend, length + .71, 1.56, end);
+    c.quadraticCurveTo(.94, length, 0, length);
+    c.quadraticCurveTo(-1, length, -1.56, end);
+    c.bezierCurveTo(-span + .46 * bend, length + .61, -span + bend, .42 * length, -3.12, .9);
   }
   fill(c, coat.wing);
-  arc(c, -2.07, 1.83, -2.12, 6.24, .2, 6.55, coat.shade, 1.12);
+  arc(c, -2.11 + .25 * bend, .17 * length, -2.25 + 1.08 * bend, .61 * length,
+    -.31 + .62 * bend, .73 * length, coat.shade, 1.13);
   if (!penguin) {
-    for (const i of sides) arc(c, i * 1.52, 8.2, i * 1.55, 7.7, i * 1.3, 6.96, ink, .56);
+    for (const i of sides) arc(c, i * 1.56, end, i * 1.55 + .15 * bend, end - .68,
+      i * 1.23 + .38 * bend, end - 1.53, ink, .54);
   }
-  arc(c, .05, -.8, 1.58, -.78, 1.91, .74, penguin ? '#566995' : '#fff5d3', .78);
-  if (reach > .01) c.anchor?.('paw', 0, 9, 0);
+  arc(c, .05, -.8, 1.58, -.78, 1.91, .74, penguin ? '#586ea1' : '#fff5d3', .78);
+  if (gesture?.lead) c.anchor?.('paw', 0, length, 0);
   c.restore();
 }
 
@@ -157,6 +193,14 @@ function torso(c, p, coat, x, z, wag, ribbon) {
   if (ribbon) {
     oval(c, x * 1.15, -2.02, 8.79, 4.11, ribbon, .88);
     arc(c, -4.85, .22, -.2, 1.98, 4.86, .22, '#fff1b5', .52);
+    if (z > 0) {
+      c.save();
+      c.translate(6.84 * x, .44);
+      c.scale(sqrt(z), 1);
+      oval(c, 0, 0, 1.76, 1.76, '#ffbb4f', .59);
+      oval(c, -.32, -.33, .76, .78, '#fff5b6');
+      c.restore();
+    }
   }
 }
 
@@ -164,7 +208,7 @@ function bill(c, p, x, z, penguin) {
   // At the horizon, slide the bill around the cheek until just the tip shows.
   const visible = min(1, 1 + z * 1.77);
   if (visible < .01) return;
-  const quack = max(.63 * p.paw, p.purr, p.stretch, .35 * p.drag);
+  const quack = max(.9 * p.paw, p.purr, p.stretch, .64 * p.drag);
   c.save();
   c.translate(x * (11.64 - (1 - visible) * .6), 4.36 + z * .07 + p.gazeY);
   c.scale(visible * (1 - .08 * abs(x)), .88 * sqrt(visible));
@@ -198,13 +242,18 @@ function eyespot(c, p, coat, iris, yaw, s) {
     .28 + p.gazeY * .91 - .4 * light + (coat === coats.skipper ? .66 : 0));
   c.scale(sqrt(light), 1);
   oval(c, 1.16 * s, 3.39, iris ? 1.92 : 1.24, iris ? .8 : .53, glint);
+  if (iris) {
+    for (const i of sides) arc(c, 1.09 * s + .48 * i, 3.28, 1.01 * s + .48 * i, 3.42,
+      .89 * s + .48 * i, 3.62, '#ffc8bd', .31);
+  }
   if (blink > .8) {
     arc(c, -1.96, .39, 0, joy > .45 ? -2.58 : 2.12, 1.96, .39, ink, .94);
   } else if (p.dizzy > .35 && p.dizzy < 1.85) {
     arc(c, -1.37, -1.14, 0, 0, 1.37, 1.14, ink, .9);
     arc(c, -1.37, 1.14, 0, 0, 1.37, -1.14, ink, .9);
   } else {
-    c.scale(1, 1 - blink);
+    const surprise = 1 + .11 * max(0, p.paw - (p.attack ?? 0));
+    c.scale(surprise, (1 - blink) * surprise);
     if (iris) {
       if (!penguin) {
         c.beginPath();
@@ -244,21 +293,28 @@ function goggles(c, p, yaw) {
     oval(c, .38, 1.83, 1.34, .54, '#5bedda');
     arc(c, -1.93, -.11, -1.96, -1.59, -.61, -2.06, '#e9ffed', .81);
     oval(c, 1.54, -.76, .38, .44, '#e9ffed');
+    arc(c, .72, 1.29, 1.36, 1.04, 1.64, .42, '#89ffeb', .32);
     c.restore();
   }
 }
 
 function crest(c, p, x, sway) {
-  c.save();
-  c.translate(-2.14 * x, -8.97);
-  c.rotate(-.49 * x - .27 * p.sprint * x + .13 * sway + .11 * sin(4 * p.time));
+  const base = -1.6 * x;
+  const tip = base - 2.22 * x - 1.45 * p.sprint * x + .8 * sway + .43 * sin(4 * p.time);
+  const a = base - 3.26, b = base + 3.56;
+  const top = u => -10.41 + .061 * u * u;
   c.beginPath();
-  c.moveTo(-2.8, .94);
-  c.bezierCurveTo(-2.44, -1.38, -6.03, -6.2, -.67, -3.61);
-  c.quadraticCurveTo(-.88, -6.39, 1.65, -3.28);
-  c.quadraticCurveTo(3.67, -4.23, 3.89, 1.55);
-  fill(c, coats.waffle.down);
-  c.restore();
+  c.moveTo(a, top(a));
+  c.bezierCurveTo(base - 3.69, -11.41, tip - 5.95, -15.76, tip - .53, -12.77);
+  c.bezierCurveTo(tip - 1.61, -15.27, tip + .03, -14.68, tip + 1.82, -12.78);
+  c.quadraticCurveTo(tip + 4.04, -13.69, b, top(b));
+  c.lineWidth = 1.58;
+  c.strokeStyle = ink;
+  c.stroke();
+  c.lineTo(base, -7.75);
+  c.fillStyle = coats.waffle.down;
+  c.fill();
+  arc(c, tip - 1.79, -12.5, tip - .21, -11.65, base - .3, -10.14, '#ffba3e', .72);
 }
 
 function blossom(c, p, yaw) {
@@ -306,7 +362,6 @@ function head(c, p, coat, iris, yaw, sway) {
   const x = cos(yaw), z = sin(yaw);
   const penguin = coat === coats.puck;
   c.anchor?.('head', 0, 0, 11.6);
-  if (coat === coats.waffle) crest(c, p, x, sway);
   c.beginPath();
   c.moveTo(0, -10.41);
   c.bezierCurveTo(7.58, -10.41, 12.08, -5.42, 12.08, 1.18);
@@ -314,12 +369,16 @@ function head(c, p, coat, iris, yaw, sway) {
   c.bezierCurveTo(-7.68, 10.37, -12.08, 6.89, -12.08, 1.18);
   c.bezierCurveTo(-12.08, -5.42, -7.58, -10.41, 0, -10.41);
   fill(c, coat.down, .99);
+  if (coat === coats.waffle) crest(c, p, x, sway);
   c.beginPath();
   c.moveTo(-11.41, 2.45);
   c.bezierCurveTo(-9, 9.87, 9, 9.87, 11.41, 2.45);
   c.bezierCurveTo(9.96, 12.17, -9.96, 12.17, -11.41, 2.45);
   fill(c, coat.shade, 0);
-  if (penguin) mask(c, yaw);
+  if (penguin) {
+    mask(c, yaw);
+    oval(c, -2.38, -8.65, .65, .43, '#768fbd');
+  }
   arc(c, -7.94, -6.24, -6.46, -7.83, -4.44, -8.15, penguin ? '#667caa' : '#fff6ca', .82);
   if (coat === coats.skipper) goggles(c, p, yaw);
   if (coat === coats.waffle && iris) blossom(c, p, yaw);
@@ -337,41 +396,80 @@ export function drawPond(c, p, eyes, pet) {
   const tuck = max(curl, sleep);
   const sit = p.sit * (1 - stretch) * (1 - tuck);
   const flap = (travel * sin(2 * stride - .89) + drag * sin(15 * time)) * (1 - tuck);
-  const up = (p.lift ?? 0) * 1.12 + (p.action === 'dance' ? 1.65 * p.paw : 0);
+  const up = (p.lift ?? 0) * .86 + (p.action === 'dance' ? 1.65 * p.paw : 0);
   const bob = travel * (1 - cos(2 * stride)) * ((penguin ? .55 : chick ? .84 : .72) + .36 * sprint);
   const breath = (.31 + .17 * sleep) * sin((chick ? 3.5 : 2.71) * time);
   const press = p.purr * (1.1 - .64 * sin(time * 10));
   const roll = sway * z * (penguin ? .15 : .097);
   const ribbon = eyes && !chick ? (penguin ? '#3dbadb' : '#fe5e53') : null;
   const near = x < 0 ? 1 : -1;
-  const paw = abs(x) > .45 ? near : z < 0 ? -p.side : p.side;
+  const show = p.action === 'wave' || p.action === 'dance';
+  const point = (p.aimX ?? 0) ** 2 + (p.aimY ?? 0) ** 2 > .01;
+  const lead = p.side || (point && p.aimX < 0 ? -1 : 1);
+  const arm = abs(x) > .45 ? near : z < 0 ? -lead : lead;
+  const phase = min(1, max(0, (p.paw - .48) * 2));
+  const hit = show ? 0 : max(drag, point ? (p.attack ?? phase) : phase);
+  const reach = max(p.paw, hit);
+  const wind = show ? 0 : reach - hit;
+  const aimX = point ? p.aimX : 22.3 * lead;
+  const aimY = point ? p.aimY : 5.25 + 8 * gazeY;
+  const lean = hit * aimX / 23 - .54 * wind * lead;
+  const bodyX = roll * 9 + lean * 2.18;
+  const bodyY = -14.22 - up - bob + breath + 1.88 * sit + 5.24 * tuck + .42 * press +
+    hit * 1.23 - wind * (1 - travel);
+  const twist = roll + x * .082 * sprint + lean * .16;
+  const width = 1 + .08 * tuck, height = 1 - .08 * tuck;
 
   c.save();
   c.lineCap = c.lineJoin = 'round';
   foot(c, p, -near, x, z, up, tuck, climb);
   foot(c, p, near, x, z, up, tuck, climb);
-  c.translate(roll * 9, -14.22 - up - bob + breath + 1.88 * sit + 5.24 * tuck + .42 * press);
-  c.rotate(roll + x * .082 * sprint);
-  c.scale(1 + .08 * tuck, 1 - .08 * tuck);
-  const reach = s => s === paw && p.side ? p.paw : 0;
-  // Let the far shoulder pass behind the breast without a layer jump.
+  c.translate(bodyX, bodyY);
+  c.rotate(twist);
+  c.scale(width, height);
+
+  const active = s => s === arm || !p.side ? reach : drag;
   const front = max(0, min(1, (.62 - abs(x)) / .16));
-  if (front < 1) wing(c, p, coat, -near, x, z, flap, climb, 0);
+  if (front < 1 && active(-near) < .12) wing(c, p, coat, -near, x, z, flap, climb);
   torso(c, p, coat, x, z, sway, ribbon);
-  if (front || reach(-near)) {
+  if (front && active(-near) < .12) {
     c.save();
-    c.globalAlpha = max(front, reach(-near));
-    wing(c, p, coat, -near, x, z, flap, climb, reach(-near));
+    c.globalAlpha = front;
+    wing(c, p, coat, -near, x, z, flap, climb);
     c.restore();
   }
-  wing(c, p, coat, near, x, z, flap, climb, reach(near));
+  if (active(near) < .12) wing(c, p, coat, near, x, z, flap, climb);
 
-  const lean = (penguin ? 2 : 3.69) + 1.2 * sprint + 1.76 * sleep;
-  const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit;
-  c.translate(lean * x + .71 * gazeX, -12.26 + breath + 5.47 * tuck - 1.45 * stretch * (1 - travel) +
-    press + .42 * gazeY + .39 * travel * sin(2 * stride - 1));
+  c.save();
+  const neck = (penguin ? 2 : 3.69) + 1.2 * sprint + 1.76 * sleep;
+  const yaw = p.facing + .26 * (gazeY * x - gazeX * z) + .11 * x * sit - .22 * lean * z;
+  const dodge = hit * min(1, max(0, -aimY / 17));
+  c.translate(neck * x * (1 - .54 * dodge) + .71 * gazeX + .8 * lean - 4.53 * lead * dodge,
+    -12.26 + breath + 5.47 * tuck - 1.45 * stretch * (1 - travel) + press +
+    .42 * gazeY + .39 * travel * sin(2 * stride - 1) + .51 * hit + .022 * aimY * hit);
   c.rotate(p.tilt + .062 * sway + sleep * .38 + .15 * p.purr * sin(7 * time) + .11 * x * sprint);
   if (eyes) c.scale(1.048, 1.048);
   head(c, p, coat, eyes, yaw, sway);
+  c.restore();
+
+  // Invert the body transform for contact. A turn or waddle cannot pull
+  // the wing off its target. The supporting wing fans out on a drag.
+  for (const s of [-arm, arm]) {
+    const raise = active(s);
+    if (raise < .001) continue;
+    c.save();
+    c.globalAlpha = min(1, raise / .12);
+    const primary = s === arm;
+    const dir = primary ? lead : -lead;
+    const u = (primary ? aimX : dir * (19 + 1.8 * drag * sin(15 * time))) - bodyX;
+    const v = (primary ? aimY : 4 - 7 * drag * cos(15 * time)) - 18 - bodyY;
+    wing(c, p, coat, s, x, z, flap, climb, {
+      dir, lead: primary && !show, raise,
+      hit: primary || !p.side ? hit : drag,
+      targetX: (u * cos(twist) + v * sin(twist)) / width,
+      targetY: (v * cos(twist) - u * sin(twist)) / height,
+    });
+    c.restore();
+  }
   c.restore();
 }
