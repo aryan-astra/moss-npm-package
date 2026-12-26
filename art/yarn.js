@@ -35,7 +35,7 @@ function wind(canvas) {
   for (let y = 0; y <= 36; y += 12) strand(-8, 23 + y, 36, 26 + y, 35, 80 + y, 105, 74 + y);
 }
 
-export function createYarn(root, onTarget, onEvent) {
+export function createYarn(root, onTarget, onEvent, onWindup) {
   const doc = root.ownerDocument;
   const button = doc.createElement('button');
   button.className = 'yarn';
@@ -57,7 +57,7 @@ export function createYarn(root, onTarget, onEvent) {
   root.append(button);
 
   let width, height, size, home, scaleFactor, r, x, y;
-  let vx = 0, vy = 0, roll = 0, age = 0;
+  let vx = 0, vy = 0, roll = 0, age = 0, windup = 0;
   let held, paused = false, parked = true, batted = false;
   const thread = Array.from({ length: 13 }, () => ({ x: 0, y: 0 }));
 
@@ -177,7 +177,7 @@ export function createYarn(root, onTarget, onEvent) {
   function launch() {
     release();
     parked = batted = false;
-    age = 0;
+    age = windup = 0;
     const cap = max(1, hypot(vx, vy) / 1250);
     vx /= cap;
     vy /= cap;
@@ -206,13 +206,21 @@ export function createYarn(root, onTarget, onEvent) {
     vy *= damping * (y === ny ? 1 : -.76);
     const dx = x - petX, dy = y - petY;
     const distance = hypot(dx, dy);
-    if (canBat && !batted && age > .35 && distance < size * .8 + 6) {
+    // Start lifting a paw before contact. A ball that slips out of reach
+    // during the swing continues rolling without a phantom kick.
+    const inReach = canBat && !batted && distance < size * .8 + 6;
+    if (onWindup && inReach && !windup && age >= .23) {
+      windup = age;
+      onWindup();
+    }
+    if (inReach && (onWindup ? windup && age - windup >= .12 : age > .35)) {
       batted = true;
       const kick = min(460, size * 3.3);
       vx += distance > 1 ? kick * dx / distance : (x < width / 2 ? kick : -kick);
       vy += distance > 1 ? kick * dy / distance : -kick * .4;
       onEvent('bat');
     }
+    if (!canBat || age - windup > .2) windup = 0;
     draw();
     onTarget(x, y);
     if (hypot(vx, vy) < 3) {
@@ -224,8 +232,12 @@ export function createYarn(root, onTarget, onEvent) {
   const controller = new AbortController();
   const listen = (name, fn) => button.addEventListener(name, fn, { signal: controller.signal });
   function point(e) {
-    const bounds = root.host.getBoundingClientRect();
-    return { x: e.clientX - bounds.left, y: e.clientY - bounds.top };
+    const host = root.host;
+    const bounds = host.getBoundingClientRect();
+    return {
+      x: (e.clientX - bounds.left) * (bounds.width ? host.clientWidth / bounds.width : 1),
+      y: (e.clientY - bounds.top) * (bounds.height ? host.clientHeight / bounds.height : 1),
+    };
   }
   listen('pointerdown', e => {
     if (paused || held || !e.isPrimary || e.button !== 0) return;
@@ -238,25 +250,33 @@ export function createYarn(root, onTarget, onEvent) {
     onTarget(x, y);
     onEvent('grab');
   });
-  listen('pointermove', e => {
+  function move(e) {
     if (e.pointerId !== held?.id) return;
     const p = point(e);
     const dx = clamp(p.x + held.dx, r, width - r) - x;
     const dy = clamp(p.y + held.dy, r, height - r) - y;
     if (!held.moved && hypot(dx, dy) < 4) return;
-    const dt = max(.008, (e.timeStamp - held.time) / 1000);
+    const elapsed = (e.timeStamp - held.time) / 1000;
+    const dt = clamp(elapsed, .004, .05);
+    // Filter over time, so high-frequency pointer events and a long hold
+    // before the first flick both produce a throw at the intended speed.
+    const keep = elapsed > .09 ? 0 : exp(-dt / .024);
     held.time = e.timeStamp;
     held.moved = true;
-    vx = .52 * vx + .48 * dx / dt;
-    vy = .52 * vy + .48 * dy / dt;
+    vx = keep * vx + (1 - keep) * dx / dt;
+    vy = keep * vy + (1 - keep) * dy / dt;
     roll += (dx + .28 * dy) / r;
     x += dx;
     y += dy;
     draw();
     onTarget(x, y);
-  });
+  }
+  listen('pointermove', move);
   listen('pointerup', e => {
     if (e.pointerId !== held?.id) return;
+    // A quick flick may end between two coalesced pointermove events.
+    const p = point(e);
+    if (hypot(p.x + held.dx - x, p.y + held.dy - y) >= 4) move(e);
     if (!held.moved) return toss();
     if (e.timeStamp - held.time > 90) vx = vy = 0;
     launch();
@@ -277,7 +297,7 @@ export function createYarn(root, onTarget, onEvent) {
     setPaused(value) {
       paused = button.disabled = value;
       button.style.pointerEvents = value ? 'none' : 'auto';
-      if (paused) stop();
+      if (paused && held) stop();
     },
     destroy() {
       controller.abort();
