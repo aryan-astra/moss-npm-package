@@ -152,6 +152,14 @@ export function drawCat(c, p, iris) {
     const ankle = project(mix(rootX, x, .81) - (front ? 1.1 : 3.3) * flex - 1.3 * step.roll * move,
       across, mix(rootZ, z, .79) + (front ? -.5 : .8) * flex);
 
+    if (p.plant) {
+      const tx = toe[0], ty = toe[1];
+      p.plant(front, flank, toe, step.lift);
+      elbow[0] += .39 * (toe[0] - tx);
+      elbow[1] += .43 * (toe[1] - ty);
+      ankle[0] += .81 * (toe[0] - tx);
+      ankle[1] += .79 * (toe[1] - ty);
+    }
     if (wave) {
       const grip = !side || drag > .01;
       const windX = hand * 14.1 + 2.6 * forward, windY = -16.2 - 2.5 * paw;

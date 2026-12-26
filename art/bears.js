@@ -1,4 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 // Maple and Boba share a short-legged gait. Local coordinates run from the
 // soles at zero to the ears at -39, with the viewer just above the ground.
@@ -387,6 +388,7 @@ export function drawBear(c, p, eyes, pet) {
       let fx = mix(tx, s * (wave + 1.64 * sin(time * 12)) + x, active) + climb * s * 2;
       let fy = mix(ty, -21.2 - 1.65 * sin(time * 9.1 + s), active)
         - (fore ? 13.7 * climb + 4 * p.purr : 0);
+      if (p.plant) [fx, fy] = contactPoint(p, fore, s, fx, fy, step.lift);
       if (grab) {
         // A two-paw grab straddles the pointer. Keep the pads separated
         // even when the cub turns sideways and the wrists line up.

@@ -2,7 +2,7 @@ import { createMotion, pursue, strokeReaction } from './art/motion.js';
 import { createPainter } from './art/paint.js';
 import { createYarn } from './art/yarn.js';
 import { createSounds } from './art/sound.js';
-import { petNames } from './art/companions.js';
+import { createFooting, petNames } from './art/companions.js';
 
 // A gesture is timed in seconds. Continuous body motion is driven at display
 // cadence, independent of the pose duration and pointer sampling frequency.
@@ -24,6 +24,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #live;
   #painter;
   #model = createMotion();
+  #footing = createFooting();
   #toy;
   #press;
   #skipClick = false;
@@ -448,6 +449,8 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const inset = this.#size * .825;
     const pose = this.#model.pose;
     let { x, y } = this.#body;
+    const units = 69 / (2 * inset);
+    pose.plant = this.#footing(this.#live.pet, pose, x * units, y * units);
     const rise = reduced ? 0 : pose.jump * Math.min(.4 * this.#size, y - .68 * this.#size);
     y -= rise;
     // During flight only, leave room below the jumping pet for its shadow.
@@ -456,7 +459,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#canvas.height = canvasHeight;
       this.#canvas.style.height = (2 * inset * canvasHeight / this.#canvas.width) + 'px';
     }
-    const hit = this.#painter(this.#live.pet, pose, this.#live.variant, rise * 69 / (2 * inset));
+    const hit = this.#painter(this.#live.pet, pose, this.#live.variant, rise * units);
     if (hit && this.#target && !reduced) {
       // The limb aims within its joint limits. Close the last gap to the
       // actual cursor with the body, independently of the pursuit spring.

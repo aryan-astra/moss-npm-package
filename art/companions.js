@@ -9,6 +9,7 @@ import { drawSongbird } from './songbirds.js';
 import { drawWoodland } from './woodland.js';
 import { drawShore } from './shore.js';
 import { drawWetland } from './wetlands.js';
+export { createFooting } from './footing.js';
 
 const { PI, sin, cos, min, max } = Math;
 const tau = PI * 2;

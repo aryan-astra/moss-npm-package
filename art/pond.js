@@ -1,4 +1,5 @@
 import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 const { PI, abs, sin, cos, max, min, sqrt } = Math;
 const unit = n => max(0, min(1, n));
@@ -75,11 +76,13 @@ export function paddleGait(c, p, pet) {
     const carry = drag * sin(8 * time + s);
     const reach = step.forward * ground + (penguin ? 2.1 : 1.2) * sit - 6.5 * flight;
     const hip = s * z * (penguin ? 5.1 : 4.33);
-    const heel = hip + x * reach + 1.25 * carry + s * z * lift;
+    const ankleX = hip + x * reach + 1.25 * carry + s * z * lift;
     const depth = .62 * z * reach - .97 * s * x;
-    const y = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
+    const ankleY = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
       3.46 * flight + .88 * carry;
-    c.anchor?.('foot', heel + 1.27 * x, y + 2.52, (1 - tuck) * (1 - lift));
+    const [toe, y] = contactPoint(p, 0, s, ankleX + 1.27 * x, ankleY, max(flight, step.lift));
+    const heel = toe - 1.27 * x;
+    c.anchor?.('foot', toe, y + 2.52, (1 - tuck) * (1 - lift));
     const knee = hip + .34 * (heel - hip) - x * (1.56 + 1.94 * lift);
     const joint = min(-6.65 - bob * .55, y - 2.35);
     const far = s * x > .45;

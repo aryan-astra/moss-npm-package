@@ -637,6 +637,7 @@ export function drawCanid(c, p, eyes, pet) {
         if (sleep) foot[0] += z * sleep * (fore ? 5.8 : -5.4);
         const base = fore ? chest : hip;
         const root = [base[0] - 3 * s * z, base[1] + 1.36 + s * x * .69];
+        p.plant?.(fore, s, foot, step.lift);
         if (active) swat(p, foot, root, side, active, aimX, aimY, show);
         const pitch = .5 * x * step.roll * run + active * (.48 * side + .62 * aimX);
         const weight = 1 - max(active, jump, lift, climb, curl, min(1, step.lift * run * 3));

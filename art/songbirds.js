@@ -1,4 +1,5 @@
 import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const sides = [-1, 1];
@@ -56,11 +57,12 @@ function feet(c, p, x, z, canary, scale, ground, hop, tuck, flight) {
     const lift = step.lift * ground;
     const hip = 3.87 * s * z;
     const reach = step.forward * ground - 7.28 * flight;
-    const toe = hip + x * reach;
-    const y = -2.21 - lift * (canary ? 2.19 : 3.45) - hop - 7.11 * tuck -
+    const sole = -2.21 - lift * (canary ? 2.19 : 3.45) - hop - 7.11 * tuck -
       3.19 * flight + .62 * z * reach - .73 * x * s;
-    c.anchor?.('foot', toe + x, y + 2.14, (1 - tuck) * (1 - lift));
-    const ankle = hip + .52 * reach * x - 1.66 * x * lift;
+    const [tip, y] = contactPoint(p, 0, s, hip + x * (reach + 1), sole, max(flight, step.lift), scale);
+    const toe = tip - x;
+    c.anchor?.('foot', tip, y + 2.14, (1 - tuck) * (1 - lift));
+    const ankle = hip + .52 * (toe - hip) - 1.66 * x * lift;
     const leg = s === near ? '#ffb422' : '#e4861b';
     c.beginPath();
     c.moveTo(hip - .89, -10.82 - hop);

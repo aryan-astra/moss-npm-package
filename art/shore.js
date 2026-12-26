@@ -1,4 +1,5 @@
 import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 const { PI, abs, cos, sin, sqrt, min, max } = Math;
 const sides = [-1, 1];
@@ -338,8 +339,8 @@ function crabLegs(c, p, v) {
       const step = pawStep(p.stride + PI * (i + (s > 0 ? 1 : 0)), v.distance, .53 - .24 * p.sprint);
       const reach = v.walk * step.forward;
       const root = v.bx + s * 7.98 + i * v.x * 3.57;
-      const foot = s * (15.55 - i * 2.37) + reach * v.x;
-      const y = -1.18 + 1.55 * i + .62 * v.z * reach - 4.13 * step.lift * v.walk - 5 * v.tuck;
+      const [foot, y] = contactPoint(p, i + 1, s, s * (15.55 - i * 2.37) + reach * v.x,
+        -1.18 + 1.55 * i + .62 * v.z * reach - 4.13 * step.lift * v.walk - 5 * v.tuck, step.lift);
       c.anchor?.('foot', foot, y + 1.44, (1 - v.tuck) * (1 - step.lift * v.walk));
       const knee = s * (15.86 - i * 2.88) + v.x * .47 * reach;
       const joint = v.by + i * 2.36 - 1.17 - .73 * step.lift * v.walk;
@@ -370,9 +371,9 @@ function hindLeg(c, p, v, s) {
   const step = pawStep(v.phase + (s < 0 ? PI : 0), v.distance, .54 - .25 * p.sprint);
   const forward = (small ? -3.67 : -6.22) * (1 - sit - rest) + 1.38 * sit + walk * step.forward;
   const hip = -x * (small ? 2.77 : 5.03) + s * z * 4.98;
-  const tx = x * forward + s * z * (small ? 5.91 : 6.37);
-  const ty = -2.04 + .62 * z * (walk * step.forward) - s * x * 1.37 -
-    4.47 * walk * step.lift - tuck * 5.76;
+  const [tx, ty] = contactPoint(p, 0, s, x * forward + s * z * (small ? 5.91 : 6.37),
+    -2.04 + .62 * z * (walk * step.forward) - s * x * 1.37 -
+    4.47 * walk * step.lift - tuck * 5.76, step.lift);
   const color = s * x > 0 ? colors.shade : colors.base;
   const knee = v.by + (small ? 5.68 : 3.77);
   const r = small ? 4.53 : 5.16;
@@ -408,6 +409,7 @@ function forelimb(c, p, v, s) {
   const joint = by + (crab ? 4.28 : -1.03) + 1.55 * min(1, -s * x);
   let tx = x * ((small ? 4.68 : 6.26) + stride) + s * z * (small ? 4.43 : 5.45);
   let ty = -2.23 + .62 * z * stride - s * x * 1.17 - 4.63 * step.lift * walk - 5.16 * tuck;
+  if (!crab && p.plant) [tx, ty] = contactPoint(p, 1, s, tx, ty, step.lift);
   if (crab) {
     tx = bx + hand * (15.55 + 1.49 * v.sway) + x * 3.45;
     ty = by - .18 + hand * v.sway * 2 - 2.57 * v.idle;

@@ -1,4 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 const { PI, sin, cos, min, max, sqrt } = Math;
 const tau = 2 * PI;
@@ -360,9 +361,10 @@ export function drawWoodland(c, p, eyes, pet) {
     const drive = travel * (1 - tuck) * (1 - jump);
     const reach = drive * phase.forward, kick = drive * phase.lift;
     const across = (5.13 + sit + .72 * kick) * s;
-    const heel = across * z + x * (reach + .78 + 2 * sit) + jump * 1.44 * s;
-    const sole = -2.47 + .62 * reach * z - .23 * across * x - kick * (3.33 + 1.02 * sprint)
+    let heel = across * z + x * (reach + .78 + 2 * sit) + jump * 1.44 * s;
+    let sole = -2.47 + .62 * reach * z - .23 * across * x - kick * (3.33 + 1.02 * sprint)
       - 7 * curl - 1.4 * sleep - 4.53 * jump + hover * (.45 + s * sin(time * 8));
+    if (p.plant) [heel, sole] = contactPoint(p, 0, s, heel, sole, phase.lift);
     const pitch = .55 * x * drive * phase.roll - .15 * s * z * sit + jump * s * .5;
     const stance = 1 - max(unit(kick * 3), jump, lift, climb, curl, sleep);
     const rootX = center + s * 3.87 * z, rootY = belly + 3.8;

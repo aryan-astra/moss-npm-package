@@ -574,6 +574,7 @@ function skeleton(p, coat) {
     const base = fore ? chest : hip;
     const root = [base[0] + z * s * (fore ? 3.36 : 4.15 + .78 * sit),
       base[1] + (fore ? 2.3 : .96) - 1.08 * x * s];
+    p.plant?.(fore, s, foot, step.lift);
     if (wave) reach(p, root, nose, foot, s, wave, overhead);
     const bend = mix(x, min(1, max(-1, (foot[0] - root[0]) / 3)), wave);
     const outward = overhead * wave * unit((18 - abs(p.aimX || 0)) / 11);

@@ -1,4 +1,5 @@
 import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const tau = 2 * PI;
@@ -477,6 +478,7 @@ function inky(c, p, iris) {
         - 3.06 * curl - 2.47 * lift + 1.2 * drag - 1.95 * purr - 2 * jump
         - (pair === 1 ? idle * (s < 0 ? 2.45 : 8.72) : 0);
       ty = min(-2.37, ty + .37 * depth * push);
+      if (pad && p.plant) [tx, ty] = contactPoint(p, pair, s, tx, ty, stroke.lift);
       tx = mix(tx, 16.21 * s, gripWeight);
       ty = mix(ty, -23.65 - cos(phase) * 6.26, gripWeight);
       const tip = raised ? hand(p, g, s, tx, ty, 22.04) : null;
@@ -645,10 +647,11 @@ function clover(c, p, iris) {
     const far = clamp(s * turn);
     const step = pawStep(p.stride - .38 + .13 * s, distance, stance);
     const haunch = hip + s * (1.33 + 4.91 * abs(depth)) + .92 * turn;
-    const heel = haunch + turn * (1.15 + step.forward * travel - 1.55 * air + 1.52 * sit - jump * 2.4);
+    let heel = haunch + turn * (1.15 + step.forward * travel - 1.55 * air + 1.52 * sit - jump * 2.4);
     const swing = step.lift * travel;
-    const y = -2.48 - 2.6 * swing - 1.85 * curl - 1.34 * lift - .96 * far - 1.56 * jump
+    let y = -2.48 - 2.6 * swing - 1.85 * curl - 1.34 * lift - .96 * far - 1.56 * jump
       + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+    if (p.plant) [heel, y] = contactPoint(p, 0, s, heel, y, max(step.lift, air));
     const joint = bodyY + 2.2 + .42 * rise;
     const shin = hypot(heel - haunch, y - joint);
     if (shin > 4) oval(c, (haunch + heel) / 2, (joint + y) / 2, shin * .59, 2.48, coat, .73, atan2(y - joint, heel - haunch));
@@ -670,9 +673,10 @@ function clover(c, p, iris) {
     const base = s * (1.55 + 2.62 * abs(depth)) + 4.75 * turn;
     const step = pawStep(p.stride + .32 - .16 * s, distance, stance - .04);
     const swing = step.lift * travel;
-    const x = base + turn * (3.23 * air + step.forward * travel + 4.03 * stretch + 1.8 * jump);
-    const y = -2.58 - 2.82 * swing - 1.64 * lift - 3.18 * curl - 2.1 * jump
+    let x = base + turn * (3.23 * air + step.forward * travel + 4.03 * stretch + 1.8 * jump);
+    let y = -2.58 - 2.82 * swing - 1.64 * lift - 3.18 * curl - 2.1 * jump
       - 1.63 * p.purr + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+    if (p.plant) [x, y] = contactPoint(p, 1, s, x, y, max(step.lift, air));
     if (!visible) {
       if (!p.attack) c.anchor?.('paw', x, y, 0);
       continue;

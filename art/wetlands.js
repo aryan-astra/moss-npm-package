@@ -1,4 +1,5 @@
 import { pawStep } from './gait.js';
+import { contactPoint } from './footing.js';
 import { curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
@@ -252,8 +253,9 @@ export function drawWetland(c, p, iris, pet) {
     const kick = pawStep(stride + (jumping ? -.48 : s * PI / 2), distance, jumping ? .32 : .49);
     const forward = kick.forward * travel * (jumping ? 1 : .66) - 4 * jump;
     const thigh = hip + s * (jumping ? 8.05 : 5.89) * (.6 + .4 * abs(depth));
-    const heel = thigh + 2.51 * s + turn * (forward - 2);
-    const floor = -2.44 - bounce - 2.44 * curl - 2.33 * kick.lift * travel - 2 * jump;
+    const [heel, floor] = contactPoint(p, 0, s, thigh + 2.51 * s + turn * (forward - 2),
+      -2.44 - bounce - 2.44 * curl - 2.33 * kick.lift * travel - 2 * jump,
+      jumping ? max(kick.lift, air) : kick.lift);
     limb(c, thigh, body + .8, heel, floor, -s * 3, coat.shade, jumping ? 2.86 : 1.89);
     if (jumping) {
       oval(c, thigh, body + 1.8, 4.94, 5.98 - load, coat.base, .85, s * .45);
@@ -272,6 +274,7 @@ export function drawWetland(c, p, iris, pet) {
     const forward = step.forward * travel * (jumping ? 1 : .66) + 3.56 * stretch;
     const tip = hand(p, g, s, chest + s * (3.33 + 2.27 * abs(depth)) + turn * (3.2 + forward),
       -2.46 - bounce - 2 * jump - 2.89 * step.lift * travel - 2.37 * curl - 1.7 * purr, 21.55);
+    if (p.plant) [tip.x, tip.y] = contactPoint(p, 1, s, tip.x, tip.y, jumping ? max(step.lift, air) : step.lift);
     const bend = s * (2.33 - 9.22 * tip.reach);
     const visible = max(1 - back, tip.reach);
     if (visible) limb(c, chest + 4.22 * s, body - 1.5, tip.x, tip.y, bend, coat.base,
