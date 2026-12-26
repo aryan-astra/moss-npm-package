@@ -175,3 +175,59 @@ test('rapid presses complete in order and a held drag supersedes pending taps', 
   assert.equal(aim.side, 0);
   assert.equal(aim.attack, 1);
 });
+
+test('the same ground distance advances the same stride in profile and in depth', () => {
+  const units = 69 / (80 * 1.65);
+  for (const fps of [30, 60, 120, 240]) {
+    const horizontal = advance(createMotion(), .5, { vx: 24 / units }, fps);
+    const vertical = advance(createMotion(), .5, { vy: 24 * .62 / units }, fps);
+    assert.equal(horizontal.strideDistance, 24);
+    assert.ok(Math.abs(horizontal.stride - Math.PI) < 1e-10);
+    assert.ok(Math.abs(horizontal.stride - vertical.stride) < 1e-10);
+    assert.ok(horizontal.travel > .99 && vertical.travel > .99);
+  }
+});
+
+test('measured steps drive the feet and acceleration changes sign when braking', () => {
+  const scene = createMotion();
+  const pose = advance(scene, .05, { vx: 600, distance: .6 });
+  assert.ok(pose.push > .5 && pose.turn < 0);
+  assert.ok(pose.stride > 0 && pose.stride < .5);
+  advance(scene, .6, { vx: 600 });
+  assert.ok(pose.strideDistance > 47.9);
+  const before = pose.stride;
+  advance(scene, .05, { distance: 0 });
+  assert.equal(pose.stride, before);
+  assert.ok(pose.push < -.5);
+  advance(scene, 1);
+  assert.ok(Math.abs(pose.turn) < .001 && Math.abs(pose.push) < .001);
+});
+
+test('the pet settles toward the viewer, sits after two seconds and ignores centre jitter', () => {
+  const scene = createMotion();
+  const pose = advance(scene, .4, { vx: -350, dx: -40 });
+  advance(scene, .3, { dx: -40 });
+  assert.ok(Math.cos(pose.facing) < -.98);
+  advance(scene, 1, { age: .3, dx: -40 });
+  assert.ok(Math.sin(pose.facing) > .9 && pose.sit < .01);
+  const facing = pose.facing;
+  advance(scene, .5, { dx: 3 });
+  assert.ok(Math.abs(pose.facing - facing) < .001);
+  advance(scene, 1, { dx: -40, age: 2 });
+  assert.ok(pose.sit > .99);
+});
+
+test('a jump crouches, arcs and lands before relinquishing its pose channels', () => {
+  const scene = createMotion();
+  const sample = age => {
+    scene.step(.01, { ...rest, age, action: 'jump' });
+    return { ...scene.pose };
+  };
+  assert.ok(sample(.05).squash > .13 && !sample(.05).jump);
+  assert.ok(Math.abs(sample(.19).jump - sample(.37).jump) < 1e-9);
+  assert.ok(sample(.28).jump > .999);
+  assert.ok(sample(.52).squash > .13 && !sample(.52).jump);
+  assert.equal(sample(.58).jump, 0);
+  advance(scene, .1);
+  assert.equal(scene.pose.squash, 0);
+});
