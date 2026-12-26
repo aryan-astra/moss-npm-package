@@ -78,206 +78,200 @@ function pin(c, yaw) {
   c.restore();
 }
 
+// Ears sit behind the forehead and hinge independently. On the far side
+// of a turn the pinna gets narrower before the inner pink folds disappear.
 function ear(c, p, coat, s, turn, front) {
-  const twitch = max(0, cos(p.time * 1.58 - 2 * s)) ** 32;
+  const flick = max(0, cos(p.time * 1.7 - 1.4 * s)) ** 26;
+  const depth = unit((front + .55 * turn * s + .38) * 1.1);
   c.save();
-  c.translate(s * (4.25 + 2.4 * abs(front)) - 2 * turn, -4.4 - .8 * s * turn);
-  c.scale(s, coat.stripe ? 1 : 1.08);
-  c.rotate(.27 * twitch + .58 * p.sleep + .12 * p.purr - .48 * turn * s * p.sprint);
+  c.translate(s * (5.7 + 1.6 * abs(front)) - 1.55 * turn, -4.7 + .62 * s * turn);
+  c.scale(s * (1 - .16 * abs(turn)), 1);
+  c.rotate(.26 * flick + .46 * p.sleep + .16 * p.purr - .39 * turn * s * p.sprint);
   c.beginPath();
-  c.moveTo(-5, -1.15);
-  c.bezierCurveTo(-2.9, -4.3, .1, -10.2, 1.55, -10.24);
-  c.bezierCurveTo(3.4, -10.3, 4.1, -2.8, 3.42, 2.55);
-  fill(c, coat.fur, .9);
-  const pink = unit(.32 + front + .58 * s * turn);
-  if (pink) {
-    c.globalAlpha = pink;
+  c.moveTo(-5, -.8);
+  c.bezierCurveTo(-3, -4.15, 2.2, -9.88, 3.4, -9.35);
+  c.bezierCurveTo(4.83, -8.7, 4.15, -.63, 3.1, 2.3);
+  fill(c, coat.fur, 1.04);
+  if (depth > 0) {
+    c.globalAlpha = depth;
     c.beginPath();
-    c.moveTo(-2.52, -2.1);
-    c.quadraticCurveTo(-.9, -5.6, 1.37, -8.22);
-    c.quadraticCurveTo(2.72, -4.57, 2.19, .61);
-    c.lineTo(1.36, -1.47);
-    c.lineTo(.75, -.22);
-    c.lineTo(-.21, -2.26);
-    fill(c, coat.stripe ? '#ff8b82' : '#eb889e');
-    c.beginPath();
-    c.moveTo(-1.28, -2.23);
-    c.quadraticCurveTo(.31, -5.48, 1.32, -6.2);
-    c.lineTo(.94, -2);
-    fill(c, '#ffb9ae');
+    c.moveTo(-1.86, -2.83);
+    c.quadraticCurveTo(.1, -5.84, 2.5, -7.02);
+    c.quadraticCurveTo(3.1, -5.45, 2.23, .24);
+    c.lineTo(1.36, -1.49);
+    c.lineTo(.64, -.53);
+    fill(c, coat.stripe ? '#f98176' : '#de7c9c');
+    c.beginPath(); c.moveTo(-.5, -2.66);
+    c.quadraticCurveTo(.88, -4.36, 2.19, -5.21);
+    c.lineTo(1.65, -.9);
+    fill(c, '#ffb4ac');
   }
   c.restore();
 }
 
 function eye(c, p, coat, iris, s, yaw) {
-  const angle = yaw - s * .465;
+  const angle = yaw - s * .46;
   const depth = sin(angle);
-  if (depth < .01) return;
+  if (depth < .015) return;
   const close = max(p.blink, unit(2 * p.sleep), unit(3 * p.purr), unit(1.6 * p.stretch), p.curl);
-  const ink = coat.stripe ? coat.ink : '#ffdb77';
+  const ink = coat.stripe ? '#402332' : '#ffdb77';
   c.save();
-  c.translate((9.31 - 1.37 * cos(yaw) ** 2) * cos(angle), .6 + p.gazeY);
+  c.translate((10.25 - 1.4 * cos(yaw) ** 2) * cos(angle), -.06 + .64 * p.gazeY);
   c.scale(sqrt(depth), 1);
-  if (iris || p.purr > .1) {
-    const blush = coat.stripe ? '#ff807f' : '#c8688a';
-    oval(c, 1.35 * s, 3.09, 1.62, .77, blush);
-    for (const i of sides) oval(c, 1.35 * s + i * .51, 3.07, .17, .42, '#ffbfbd', 0, .48);
+  if (iris || p.purr > .1 || coat.stripe) {
+    const blush = coat.stripe ? '#ff847c' : '#c8688a';
+    oval(c, 1.83 * s, 3.02, 1.74, .82, blush);
+    if (iris || p.purr) {
+      for (const i of sides) oval(c, 1.83 * s + i * .51, 3.07, .17, .42, '#ffbfbd', 0, .48);
+    }
   }
   if (p.dizzy > .35 && p.dizzy < 1.85) {
     c.beginPath();
-    c.moveTo(-1.48, -1.48);
-    c.lineTo(1.48, 1.48);
-    c.moveTo(-1.48, 1.48);
-    c.lineTo(1.48, -1.48);
+    c.moveTo(-1.48, -1.48); c.lineTo(1.48, 1.48);
+    c.moveTo(-1.48, 1.48); c.lineTo(1.48, -1.48);
     line(c, ink, 1);
   } else if (close > .84) {
     c.beginPath();
-    c.moveTo(-2.04, .32);
-    c.quadraticCurveTo(0, p.purr ? -2.21 : 2, 2.04, .32);
-    line(c, ink, .92);
+    c.moveTo(-2.1, .32);
+    c.quadraticCurveTo(0, p.purr ? -2.21 : 2, 2.1, .32);
+    line(c, ink, .91);
   } else if (iris) {
-    c.scale(2.86, 3.08 * (1 - close));
+    c.scale(3.02, 3.32 * (1 - close));
     iris(c, p, coat.eye);
-    c.beginPath();
-    c.moveTo(-s, -.25);
+    c.beginPath(); c.moveTo(-s, -.25);
     c.bezierCurveTo(-.78 * s, -1.2, .4 * s, -1.5, 1.21 * s, -.49);
     line(c, '#22142e', .23);
   } else {
     c.scale(1, 1 - close);
-    oval(c, 0, 0, 2.2, 2.45, coat.eye, .56);
-    const glance = .36 * p.gazeX;
-    oval(c, glance, -.22, 1.39, 1.93, '#211927');
-    oval(c, glance - .63, -1.06, .66, .66, '#fff');
-    oval(c, glance + .77, .7, .25, .25, '#fff5cc');
+    const shine = c.createLinearGradient(0,-2.7,0,2.7);
+    shine.addColorStop(0, coat.stripe ? '#124356' : '#99401d');
+    shine.addColorStop(.65, coat.eye);
+    shine.addColorStop(1, coat.stripe ? '#bdffb5' : '#ffed7b');
+    oval(c, 0, 0, 2.47, 2.73, shine, .61);
+    const dx = p.gazeX * .41, dy = p.gazeY * .53;
+    oval(c, dx, -.38 + dy, 1.91, 2.17, '#25182c');
+    oval(c, dx - .72, -1.28 + dy, .81, .81, '#fffdf0');
+    oval(c, dx + 1.03, .59 + dy, .39, .39, '#fffdf0');
   }
   c.restore();
 }
 
 function muzzle(c, p, coat, turn, front) {
-  const show = unit(.62 + front * 1.65);
+  const show = unit((front + .21) * 2.5);
   if (!show) return;
   c.save();
-  c.translate(turn * 8.52, 2.65 + .55 * p.gazeY);
-  c.scale((.33 + .67 * max(front, 0)) * show, 1);
-  if (coat.stripe) {
-    c.save();
-    c.translate(-2.8 * turn, 0);
-    c.scale(1, .48 + .52 * max(front, 0));
-    c.beginPath();
-    c.moveTo(0, -1.46);
-    c.bezierCurveTo(-2.4, -1.62, -2.01, .55, -4.58, 1.37);
-    c.bezierCurveTo(-7.8, 3.16, -3.9, 5.01, 0, 5.01);
-    c.bezierCurveTo(3.9, 5.01, 7.8, 3.16, 4.58, 1.37);
-    c.bezierCurveTo(2.01, .55, 2.4, -1.62, 0, -1.46);
-    fill(c, coat.bib);
-    c.restore();
-  }
-  const happy = max(p.purr, p.paw, p.stretch);
-  if (happy > .08) oval(c, 0, 1.41 + .74 * happy, 1.12, 1.37 * happy, '#ff869b', .51);
+  c.translate(turn * 8.76, 2.29 + .65 * p.gazeY);
+  c.scale((.56 + .44 * max(front, 0)) * show, 1);
+  const ink = coat.stripe ? coat.ink : '#ffe0c5';
   c.beginPath();
-  c.moveTo(-2.13, 1.18);
-  c.quadraticCurveTo(-1.26, 2.76, 0, 1.15);
-  c.quadraticCurveTo(1.26, 2.76, 2.13, 1.18);
-  c.moveTo(0, 1.15);
+  c.moveTo(0, -1.44);
+  c.bezierCurveTo(-2.45, -1.44, -2.5, .48, -4.08, .57);
+  c.bezierCurveTo(-7.91, 1.1, -4.82, 5.44, 0, 5.45);
+  c.bezierCurveTo(4.82, 5.44, 7.91, 1.1, 4.08, .57);
+  c.bezierCurveTo(2.5, .48, 2.45, -1.44, 0, -1.44);
+  fill(c, coat.bib, .62 * unit(1 - 2.1 * front));
+  const happy = max(p.purr, .72 * p.paw, p.stretch);
+  if (happy > .08) oval(c, 0, 1.54 + .65 * happy, 1.12, 1.37 * happy, '#ff8395', .55);
+  c.beginPath();
+  c.moveTo(-2.13, 1.25);
+  c.quadraticCurveTo(-1.26, 2.88, 0, 1.13);
+  c.quadraticCurveTo(1.26, 2.88, 2.13, 1.25);
+  c.moveTo(0, 1.13);
   c.lineTo(0, .35);
-  line(c, coat.stripe ? coat.ink : '#ffd1b6', .54);
+  line(c, ink, .61);
   c.beginPath();
-  c.moveTo(-.87, .06);
-  c.bezierCurveTo(-1.76, -1.01, 1.76, -1.01, .87, .06);
-  c.quadraticCurveTo(0, 1.33, -.87, .06);
+  c.moveTo(-1.09, .06);
+  c.bezierCurveTo(-1.88, -1.16, 1.88, -1.16, 1.09, .06);
+  c.quadraticCurveTo(0, 1.63, -1.09, .06);
   c.strokeStyle = coat.ink;
-  fill(c, '#ff91a0', .38);
+  fill(c, '#fb7889', .41);
   c.restore();
+}
+
+// Round forehead, sloping temples and a lower, wider pair of cheek tufts.
+function skull(c) {
+  c.beginPath();
+  c.moveTo(-11.18, -.38);
+  c.bezierCurveTo(-10.26, -6.84, -6.64, -9.31, 0, -9.31);
+  c.bezierCurveTo(6.64, -9.31, 10.26, -6.84, 11.18, -.38);
+  c.lineTo(12.23, .92); c.lineTo(11.32, 1.16);
+  c.quadraticCurveTo(12.33, 2.41, 12.31, 2.93);
+  c.lineTo(11.03, 2.78);
+  c.bezierCurveTo(9.95, 10.27, -9.95, 10.27, -11.03, 2.78);
+  c.lineTo(-12.31, 2.93);
+  c.quadraticCurveTo(-12.33, 2.41, -11.32, 1.16);
+  c.lineTo(-12.23, .92);
+  c.closePath();
 }
 
 function head(c, p, coat, iris, yaw) {
   const turn = cos(yaw), front = sin(yaw);
-  c.anchor?.('head', 0, 0, 9.6);
+  c.anchor?.('head', 0, 0, 10.42);
   for (const s of sides) ear(c, p, coat, s, turn, front);
-
-  c.beginPath();
-  c.moveTo(-10.35, 1.6);
-  c.bezierCurveTo(-10.65, -5.34, -6.45, -8.95, 0, -8.95);
-  c.bezierCurveTo(6.45, -8.95, 10.65, -5.34, 10.35, 1.6);
-  c.lineTo(11.17, 2.35);
-  c.lineTo(9.82, 2.74);
-  c.bezierCurveTo(10.37, 10.44, -10.37, 10.44, -9.82, 2.74);
-  c.lineTo(-11.17, 2.35);
-  fill(c, coat.fur, .92);
-  c.beginPath();
-  c.moveTo(-9.1, 4.67);
-  c.bezierCurveTo(-4, 9.18, 6.91, 7.55, 9.38, 3.74);
-  c.bezierCurveTo(7.84, 9.89, -6.75, 9.71, -9.1, 4.67);
+  skull(c);
+  fill(c, coat.fur, 1.07);
+  c.save();
+  skull(c); c.clip();
+  c.beginPath(); c.moveTo(-12, 1.48);
+  c.bezierCurveTo(-8, 8.31, 7.56, 8.42, 12, 1.43);
+  c.lineTo(12, 10); c.lineTo(-12, 10);
   fill(c, coat.shade);
-
   if (coat.stripe) {
-    // The three forehead stripes converge towards the nose.
-    for (let i = -1; i <= 1; i++) {
-      const x = 5.16 * turn + 2.69 * i;
-      const y = -8.55 + .042 * x * x;
-      const tip = mix(y + .31, -2.77 - abs(i) * .62, unit(1 + front));
-      c.beginPath();
-      c.moveTo(x - .89, y + .12);
-      c.quadraticCurveTo(x - .27, y - .19, x + .96, y + .12);
-      c.quadraticCurveTo(x + .93 + turn, mix(y, tip, .61), x - i * .41 + turn, tip);
-      c.quadraticCurveTo(x - .71 + turn, mix(y, tip, .66), x - .89, y + .12);
+    for (const i of [-1, 0, 1]) {
+      const x = turn * 5.81 + 3.27 * i;
+      const y = -4.64 - abs(i) * .9 - 3 * unit(-front);
+      c.beginPath(); c.moveTo(x - 1.52, -10);
+      c.quadraticCurveTo(x - .93, y + .2, x + turn * 1.04 - i * .57, y);
+      c.quadraticCurveTo(x + 1.11, y - .46, x + 1.52, -10);
       fill(c, coat.stripe);
     }
     for (const s of sides) {
       c.save();
       c.scale(s, 1);
-      c.beginPath();
-      c.moveTo(9.87, -.86);
-      c.quadraticCurveTo(9.4, -.93, 7.63, .22);
-      c.lineTo(9.93, .44);
-      c.moveTo(9.86, 1.47);
-      c.lineTo(7.35, 1.99);
-      c.lineTo(9.46, 2.69);
-      fill(c, coat.stripe);
+      for (const y of [-1.66, .84]) {
+        c.beginPath(); c.moveTo(11.95, y - .95);
+        c.quadraticCurveTo(10, y - .49, 8.12, y + 1.19);
+        c.quadraticCurveTo(10.92, y + .63, 11.88, y + 1.02);
+        fill(c, coat.stripe);
+      }
       c.restore();
     }
-    if (iris) pin(c, yaw);
-  } else {
-    oval(c, -4.25, -6.37, 1.7, .53, coat.light, 0, -.42);
-    oval(c, -6.48, -5.21, .43, .43, coat.light);
-    if (iris && front > .01) {
-      c.save();
-      c.translate(7.56 * turn, -5.25);
-      c.scale(front, 1);
-      moon(c, 0, 0, 1.91);
-      c.restore();
-    }
+  }
+  oval(c, -5.35, -6.4, 1.51, .56, coat.light || '#ffcc85', 0, -.4);
+  oval(c, -7.36, -5.07, .5, .45, coat.light || '#ffcc85');
+  c.restore();
+  skull(c); line(c, coat.ink, .86);
+  if (iris && coat.stripe) pin(c, yaw);
+  if (iris && !coat.stripe && front > .01) {
+    c.save(); c.translate(7.56 * turn, -5.78);
+    c.scale(front, 1); moon(c, 0, 0, 1.91); c.restore();
   }
   muzzle(c, p, coat, turn, front);
   for (const s of sides) {
     eye(c, p, coat, iris, s, yaw);
-    const angle = yaw - s * .53;
-    const visible = unit(sin(angle) * 1.5 + .09);
+    const visible = unit(sin(yaw - s * .43) * 1.68 + .08);
     if (!visible) continue;
     c.save();
-    c.translate(9.27 * cos(angle), 3.86 + p.gazeY);
-    c.scale(s * visible, 1);
-    c.beginPath();
-    c.moveTo(0, 0);
-    c.quadraticCurveTo(4.64, -1.52, 8.57, -1.68);
-    c.moveTo(.59, .77);
-    c.quadraticCurveTo(5.2, .05, 8.29, 1.55);
-    line(c, coat.stripe ? '#6d3430' : '#ffe3c8', .46);
+    c.translate(7.64 * turn + 5.3 * s * max(0,front), 3.79 + p.gazeY);
+    c.scale(s * visible * (1 - .17 * abs(turn)), 1);
+    c.beginPath(); c.moveTo(.66, 0);
+    c.quadraticCurveTo(5.9, -1.49, 9.36, -1.03);
+    c.moveTo(.42, 1.1); c.quadraticCurveTo(5.41, 1.18, 9.17, 3.04);
+    line(c, coat.stripe ? '#723533' : '#ffe3c8', .52);
     c.restore();
   }
 }
 
-// A curved tail has a heavier tip on the tabby. Its bands are drawn in
-// the local tangent frame so they follow the curl, even when it uncoils.
 function tail(c, p, coat, hip, x, z, gather) {
   const sway = sin(2.41 * p.time + .4) * 2.23 + 1.42 * p.travel * cos(p.stride);
   const flick = 2.65 * cos(2.41 * p.time) + 2 * p.tilt;
   const run = p.sprint;
-  const reach = -x * (9 + 2 * run) - z * (11 + sway - 1.73 * run);
+  const sit = p.sit * (1 - gather);
+  const reach = -x * (10 + run) - z * (13.1 + sway - 3 * run + 1.4 * sit);
   const a = hip;
-  const b = [a[0] + reach, a[1] - 1.6 + 4 * gather];
-  const d = [a[0] + reach + flick - x * run * 2, a[1] - 19 - sway + 14 * run + 2 * p.drag];
-  const e = [d[0] - reach * .56 * (1 - run), d[1] + 1.12 - run * 2 - flick * .65];
+  const b = [a[0] + reach * 1.21, a[1] + 3.07 + 2.11 * sit];
+  const d = [a[0] + reach * 1.18 + flick, a[1] - 14 - sway + 11 * run + 8.5 * sit];
+  const e = [d[0] - reach * .22 * (1 - run), d[1] - 2.94 - run * 2 - flick * .54];
   const nest = -x * 11 - z * 12;
   b[0] = mix(b[0], nest * 1.42, gather);
   b[1] = mix(b[1], -8.5, gather);
@@ -286,7 +280,7 @@ function tail(c, p, coat, hip, x, z, gather) {
   e[0] = mix(e[0], nest * .61 + .28 * flick, gather);
   e[1] = mix(e[1], -2.78, gather);
 
-  const r = coat.stripe ? 2.16 : 1.93;
+  const r = coat.stripe ? 2.28 : 1.97;
   c.save();
   c.beginPath();
   c.moveTo(...a);
@@ -314,63 +308,76 @@ function tail(c, p, coat, hip, x, z, gather) {
   c.restore();
 }
 
-function body(c, coat, hip, chest, sit, nest) {
+
+function torso(c, coat, hip, chest, sit, rest) {
   const dx = chest[0] - hip[0], dy = chest[1] - hip[1];
-  const length = hypot(dx, dy);
-  const width = (coat.stripe ? 7.46 : 6.84) + 1.04 * sit - 1.35 * nest;
+  const length = hypot(dx, dy), r = 7.22 + 1.68 * sit - .8 * rest;
   c.save();
   c.translate(...hip);
   c.rotate(atan2(dy, dx));
-  oval(c, length / 2, 0, width + length / 2, width, coat.fur, .94);
+  c.beginPath();
+  c.moveTo(0, -r);
+  c.bezierCurveTo(-1.32 * r, -r, -1.38 * r, r, 0, r);
+  c.bezierCurveTo(length * .54, r + 1.3, length + 6.75, r, length + 6.75, 0);
+  c.bezierCurveTo(length + 6.75, -r, length * .78, -r, 0, -r);
+  fill(c, coat.fur, 1.02);
   if (coat.stripe) {
-    for (const i of sides) {
-      c.save();
-      c.scale(1, i);
-      for (const x of [0, length * .42]) {
-        c.beginPath();
-        c.moveTo(x - 1.29, width - 1.12);
-        c.quadraticCurveTo(x - .12, width + .03, x + 1.2, width - .71);
-        c.quadraticCurveTo(x + 1.09, 2.34, x - .1, 1.83);
-        c.quadraticCurveTo(x - .52, 3.61, x - 1.29, width - 1.12);
-        fill(c, coat.stripe);
-      }
-      c.restore();
+    for (let i = 0; i < 2; i++) {
+      const x = -.5 + 3.6 * i;
+      c.beginPath(); c.moveTo(x - 1.5, -r + .53);
+      c.quadraticCurveTo(x + .1, -r + 4.3, x + 1.04, -r + 5.73 - i);
+      c.quadraticCurveTo(x + 1.63, -r + 3.53, x + 1.32, -r + .53);
+      fill(c, coat.stripe);
     }
   }
   c.restore();
 }
 
-// The two strokes share their elbow and wrist. The toe cap lifts to show
-// the pink pads as the wrist turns towards the viewer.
-function leg(c, coat, base, foot, far, wave, lead, fore, bend) {
-  const r = fore ? 2.39 : 2.72;
-  const elbow = [mix(base[0], foot[0], .44) + bend, mix(base[1], foot[1], .57) + 3 * wave];
-  const color = far ? coat.shade : coat.fur;
+// Bend the wrist and elbow separately. The tapered foreleg has an open
+// shoulder so its outline flows into the chest instead of making a tube.
+function limb(c, coat, a, b, color, far, fore, wave, lead, bend, sit) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], len = hypot(dx, dy);
+  const r = fore ? 2.24 : 2.64;
   c.save();
+  c.translate(...a);
+  c.rotate(atan2(-dx, dy));
+  const shoulder = r + (fore ? .04 : .72 + sit * .66);
   c.beginPath();
-  c.moveTo(...base);
-  c.quadraticCurveTo(...elbow, ...foot);
-  line(c, coat.ink, 2 * r + 1.75);
-  line(c, color, 2 * r);
-  c.translate(...foot);
-  c.rotate(.085 * bend + .24 * wave * sin(foot[1] * .86));
+  c.moveTo(-shoulder, 0);
+  c.bezierCurveTo(-shoulder, len * .44, bend - r, len * .56, -r, len);
+  c.lineTo(r, len);
+  c.bezierCurveTo(bend + r, len * .56, shoulder, len * .44, shoulder, 0);
+  c.bezierCurveTo(shoulder, -3.5, -shoulder, -3.5, -shoulder, 0);
+  fill(c, color, far ? .92 : 0);
+  if (!far) {
+    c.beginPath();
+    c.moveTo(-shoulder, 0);
+    c.bezierCurveTo(-shoulder, len * .44, bend - r, len * .56, -r, len);
+    c.moveTo(shoulder, 0);
+    c.bezierCurveTo(shoulder, len * .44, bend + r, len * .56, r, len);
+    line(c, coat.ink, .83);
+  }
+  c.restore();
+  c.save();
+  c.translate(...b);
   if (lead) c.anchor?.('paw', 0, 0, 0);
-  c.beginPath();
-  c.ellipse(0, 0, r + .39, 2.13 + wave * .67, 0, 0, tau);
-  line(c, coat.ink, .82);
-  c.fillStyle = coat.sock;
-  c.fill();
-  if (wave > .14) {
-    c.globalAlpha = unit((wave - .14) * 2);
-    oval(c, 0, .66, 1.24, .92, '#ff90a4');
-    for (const i of [-1, 0, 1]) oval(c, i * 1.19, -1.18 + .34 * abs(i), .43, .54, '#ff90a4');
+  c.rotate(.07 * bend + .27 * wave * atan2(-dx,dy));
+  c.scale(1 + .21 * wave, 1 + .4 * wave);
+  if (!coat.stripe && wave > .12) c.strokeStyle = '#b7a5c9';
+  oval(c, 0, .19, r + .54, 2.18, coat.sock, .86);
+  if (wave > .08) {
+    c.globalAlpha = unit((wave - .08) * 2);
+    const pad = coat.stripe ? '#f4828e' : '#ff95a4';
+    oval(c, 0, .81, 1.14, .77, pad);
+    for (let i = -1; i <= 1; i++)
+      oval(c, i * 1.24, -.92 + .32 * abs(i), .46, .53, pad, 0, .4 * i);
   } else {
     c.beginPath();
     for (const s of sides) {
-      c.moveTo(s * .75, 1.88);
-      c.lineTo(s * .68, 1.02);
+      c.moveTo(s * .78, 1.97);
+      c.quadraticCurveTo(s * .98, 1.32, s * .7, .82);
     }
-    line(c, coat.stripe ? '#cd9868' : coat.light, .41);
+    line(c, coat.stripe ? '#cd9868' : coat.light, .46);
   }
   c.restore();
 }
@@ -379,87 +386,124 @@ export function drawFeline(c, p, eyes, pet) {
   const coat = pet === 'soot' ? (eyes ? comicSoot : soot) : (eyes ? comicTabby : tabby);
   const { stride, travel, sprint, sleep, time, drag, curl, purr, paw, lift = 0, climb = 0 } = p;
   const x = cos(p.facing), z = sin(p.facing);
-  const gather = max(curl, sleep);
-  const stretch = p.stretch * (1 - gather);
-  const sit = p.sit * (1 - gather) * (1 - stretch);
-  const rest = sit + gather;
+  const nest = max(curl, sleep);
+  const stretch = p.stretch * (1 - nest);
+  const attack = p.attack || 0;
+  const wind = max(0, paw - attack);
+  const guard = attack * unit((6 - (p.aimY || 0)) / 8);
+  const sit = p.sit * (1 - nest) * (1 - stretch) * (1 - .56 * attack);
   const sway = sin(stride) * travel;
-  const breath = .39 * sin(2.35 * time);
-  const bound = travel * ((1 - cos(2 * stride)) * .53 + 1.82 * sprint * max(0, sin(stride)));
-  const rise = bound + 1.14 * lift + 1.04 * purr;
-  const length = 1 - .59 * sit - .7 * gather + .17 * sprint * sin(stride);
-  const joint = (along, across, h) => [x * along + z * across, .23 * (z * along - x * across) - h - rise];
-  const hip = joint(-6.44 * length, 0, 11.1 - 3.14 * sit - 4.94 * gather + 1.8 * stretch + 1.4 * sprint * cos(stride));
-  const chest = joint(4.42 * length, 0, 13.3 + breath - 6 * gather - 4.45 * stretch - sprint * cos(stride) + climb);
-  const nose = joint(8.45 * length + 2.41 * stretch + 1.5 * gather, 0,
-    22.36 + 2.56 * sit + breath - 13 * gather - 8.55 * stretch - 1.6 * sprint - 1.7 * drag + .82 * climb);
-  nose[0] += .36 * p.gazeX + z * .52 * sway;
-  nose[1] += .54 * p.gazeY + purr * .78 * sin(9 * time);
-
+  const breath = .37 * sin(2.35 * time);
+  const bound = travel * ((1 - cos(2 * stride)) * .51 + 1.33 * sprint * max(0, sin(stride)));
+  const rise = bound + lift + .72 * purr;
+  const length = 1 - .44 * sit - .64 * nest + .12 * sprint * sin(stride);
+  const aim = Math.hypot(p.aimX || 0, p.aimY || 0);
+  const lean = attack * (aim > 1 ? p.aimX / aim : x);
+  // Screen depth is the forward coordinate projected onto the ground plane.
+  const joint = (along, across, h) => [x * along + z * across, .315 * (z * along - x * across) - h - rise];
+  const hip = joint(-7.2 * length, 0, 10.7 - 3.02 * sit - 4.5 * nest + 2 * stretch + 1.19 * sprint * cos(stride));
+  const chest = joint(5.56 * length, 0, 12.72 + breath - 6 * nest - 4.37 * stretch - sprint * cos(stride) + climb);
+  chest[0] += 1.73 * lean;
+  const nose = joint(9.15 * length + 1.11 * stretch + .92 * nest, 0,
+    20.43 + 1.86 * sit + breath - 11.83 * nest - 7.22 * stretch - 1.53 * sprint - 1.04 * drag + .77 * climb);
+  nose[0] += .25 * p.gazeX + z * .52 * sway + 1.08 * lean - 4.85 * guard * x - 1.14 * wind * x;
+  nose[1] += .58 * p.gazeY + purr * .78 * sin(9 * time) + .52 * attack - 4.36 * guard - .72 * wind;
   c.save();
   c.lineJoin = c.lineCap = 'round';
   c.strokeStyle = coat.ink;
-  const back = z < -.36;
-  if (!back) tail(c, p, coat, hip, x, z, gather);
+  const back = z < -.47;
+  if (!back) tail(c, p, coat, hip, x, z, nest);
 
   function face() {
     c.save();
     c.translate(...nose);
-    c.rotate(.84 * p.tilt + .07 * sway + .23 * sleep - .13 * purr + .11 * x * sprint);
-    const size = (eyes ? 1.055 : 1) - .044 * sprint;
-    c.scale(1.06 * size, size);
-    const yaw = p.facing + x * (.32 * sit + .12 * (1 - travel)) + .15 * (x * p.gazeY - z * p.gazeX);
+    c.rotate(.72 * p.tilt + .06 * sway + .22 * sleep - .13 * purr + .1 * x * sprint + .09 * lean);
+    const size = (eyes ? 1.035 : 1) - .064 * sprint;
+    c.scale(size, size);
+    const yaw = p.facing + x * (.16 * sit + .05 * (1 - travel)) + .13 * (x * p.gazeY - z * p.gazeX);
     head(c, p, coat, eyes, yaw);
     c.restore();
   }
 
-  function feet(frontLayer) {
-    for (const fore of [false, true]) {
-      for (const s of sides) {
-        const near = (fore ? z : -z) - 1.13 * x * s > 0;
-        if (near !== frontLayer) continue;
-        const lead = fore && s === (p.side || 1);
-        const wave = fore && (lead || !p.side) ? paw : 0;
-        const phase = stride + (s > 0 ? PI - 2.58 * sprint : 0) + (fore ? PI : 0);
-        const gait = travel * (1 - gather) * (1 - wave);
-        const reach = cos(phase) * gait * (4.17 + 2.45 * sprint);
-        const across = s * (3.42 + (fore ? .28 : 2.46) * rest + 2 * drag);
-        const along = (fore ? 6 : -6) * length + reach + (fore ? 6.73 * stretch + 3.13 * gather : 0);
-        const swing = max(0, sin(phase)) * gait;
-        const foot = joint(along, across, 2.28 + 3.78 * swing + 3.12 * curl);
-        const dangle = drag * sin(time * 6.2 + s * 1.46 + (fore ? 0 : PI));
-        foot[0] += 1.53 * dangle;
-        foot[1] += bound * .54 + .63 * purr - 1.18 * dangle;
-        foot[0] = mix(foot[0], nose[0] * .45 + s * (10.2 + .9 * sin(14 * time + s)), wave);
-        foot[1] = mix(foot[1], -17.66 - 1.08 * cos(14 * time), wave);
-        const base = fore ? chest : hip;
-        const bend = x * (fore ? -1 : 1) * (1.07 + 2.54 * swing) + s * z * .79 * sit;
-        leg(c, coat, [base[0] + z * s * 3.53, base[1] + 2.79], foot, !near, wave, lead, fore, bend);
+  // Draw planted feet in depth order, then put the striking paw on top
+  // so the face can never hide the pad on the far side of a turn.
+  function feet(layer) {
+    for (const fore of [false, true]) for (const s of sides) {
+      const lead = fore && s === (p.side || 1);
+      const wave = fore ? max(drag, lead || !p.side ? paw : 0) : 0;
+      const near = (fore ? z : -z) - 1.08 * x * s > 0 || (!fore && sit > .3 && z > -.45);
+      if ((wave > .16 ? 2 : near ? 1 : 0) !== layer) continue;
+      const phase = stride + (s > 0 ? PI - 2.26 * sprint : 0) + (fore ? PI + .37 : 0);
+      const gait = travel * (1 - nest) * (1 - wave);
+      const reach = cos(phase) * gait * (4.51 + 2.26 * sprint);
+      const across = s * (3.33 + (fore ? -.07 : 3.11) * sit + (fore ? 0 : 1.5 * drag));
+      const along = (fore ? 6.5 : -6.8) * length + reach + (fore ? 6.13 * stretch + 2.56 * nest : .74 * sit);
+      const swing = max(0, -sin(phase)) * gait;
+      const foot = joint(along, across, 2.45 + 4 * swing + 3.12 * curl);
+      foot[1] += bound * .58 + .62 * purr;
+      if (fore && wave) {
+        const hit = attack && aim > 1;
+        const extra = !p.side || drag ? 3.64 * s : 1.55 * s;
+        let tx = hit ? p.aimX + extra : 7.45 * x + s * (11.23 + .75 * sin(14 * time + s));
+        let ty = hit ? -18 + p.aimY : -15.8 - 1.26 * cos(14 * time);
+        // Fold the wrist out in an arc, keeping a high catch beside the
+        // cheek. A tap above the ears must not stretch a leg across the face.
+        if (hit) {
+          const high = unit((nose[1] + 7.6 - ty) / 10);
+          const flank = !p.side || abs(p.aimX) < 4 ? s : Math.sign(p.aimX);
+          tx = mix(tx, nose[0] + flank * (12 + 1.3 * abs(x)), high * unit((13 - abs(tx - nose[0])) / 6));
+          ty = max(ty, nose[1] - 2.25);
+          if (ty > -6) {
+            tx += s * 3.1 * unit((ty + 6) / 5);
+            ty = -6;
+          }
+        }
+        const d = hypot(tx, ty + 18);
+        const k = min(1, 24 / max(.01, d));
+        const cock = max(0, wave - attack);
+        foot[0] = mix(foot[0], tx * k, wave) + cock * (s * 4.25 - tx * .64);
+        foot[1] = mix(foot[1], -18 + (ty + 18) * k, wave) + cock * (-13.65 - ty);
       }
+      const base = fore ? chest : hip;
+      const bend = x * (fore ? -1 : 1) * (1.07 + 2.36 * swing) + s * z * .79 * sit + wave * (Math.sign(foot[0] - base[0]) * (3.32 + 3.25 * wind));
+      const root = [base[0] + z * s * (fore ? 3.17 : 4.55 + .94 * sit), base[1] + (fore ? 2.69 : .79)];
+      if (wave > 0) {
+        const load = unit(wave * 1.8);
+        const dx = foot[0] - root[0], dy = foot[1] - root[1];
+        const k = min(1, (14.2 + 3.7 * attack) / max(.01, hypot(dx, dy)));
+        foot[0] = root[0] + dx * k;
+        foot[1] = root[1] + dy * k;
+        root[0] += load * (foot[0] - root[0]) * .12;
+      }
+      limb(c, coat, root, foot, near || wave > .16 ? coat.fur : coat.shade, !near && wave < .16, fore, wave, lead, bend, sit);
     }
   }
-
-  feet(false);
+  feet(0);
   if (back) face();
-  body(c, coat, hip, chest, sit, gather);
-  if (!back) oval(c, chest[0] + x * 1.25, chest[1] + 1.33, 5.4, 5.58, coat.bib);
-  feet(true);
+  torso(c, coat, hip, chest, sit, nest);
   if (!back) {
-    if (!coat.stripe && gather < .8) {
+    oval(c, chest[0] + x * 1.94, chest[1] + 1.21, 5.27, 6.03, coat.bib);
+  }
+  feet(1);
+  if (back) tail(c, p, coat, hip, x, z, nest);
+  else {
+    if (nest < .8 && z > .07) {
       c.save();
-      c.globalAlpha = unit((.8 - gather) * 2) * unit((z + .36) * 4);
-      const collarX = mix(chest[0], nose[0], .37);
-      const collarY = nose[1] + 8.61;
-      oval(c, collarX, collarY, 6.1, 1.94, '#c74963', .78);
+      c.globalAlpha = unit((.8 - nest) * 2) * unit((z - .07) * 6);
+      const cx = mix(chest[0], nose[0], .37), cy = nose[1] + 8.42;
+      oval(c, cx, cy, 6.88, 1.56, coat.stripe ? '#169f93' : '#c74963', .64);
       if (z > -.18) {
-        oval(c, collarX + x * 4.7, collarY + 2.21, 1.86, 1.88, '#211b39', .46);
-        moon(c, collarX + x * 4.7, collarY + 2.21, 1.46);
+        const bell = cx + x * 4.9;
+        oval(c, bell, cy + 2.14, 1.93, 1.93, coat.stripe ? '#ffc449' : '#211b39', .56);
+        if (coat.stripe) {
+          oval(c, bell - .58, cy + 1.47, .57, .49, '#fff1a0');
+          oval(c, bell, cy + 2.92, .42, .45, coat.ink);
+        } else moon(c, bell, cy + 2.14, 1.46);
       }
       c.restore();
     }
     face();
-  } else {
-    tail(c, p, coat, hip, x, z, gather);
   }
+  feet(2);
   c.restore();
 }
