@@ -70,20 +70,24 @@ function feet(c, x, z, step, lift, tuck) {
 }
 
 function tail(c, colors, x, z, rise, flight) {
+  // At profile the base sits flush with the flank. It follows the back
+  // around the turn while the ends of the feathers keep their full reach.
+  const base = -x * (4 + 6.62 * x * x);
+  const root = 1.03 + 1.97 * abs(z);
   for (const s of [-1, 1, 0]) {
     const length = (colors === ayush ? 13 : 16) + 3 * flight - abs(s) * 3;
     const across = s * (4 + 1.5 * flight);
-    const dx = across * z - x * length;
+    const dx = across * z - x * (length + 4) - base;
     const dy = rise - z * 7 - x * s * 2.5 - 2 * abs(s);
     c.save();
-    c.translate(-4 * x, 1);
+    c.translate(base, 1);
     c.rotate(atan2(dy, dx));
     const reach = hypot(dx, dy);
     c.beginPath();
     c.moveTo(0, -3.5);
     c.bezierCurveTo(reach, -3.3, reach + 3, -1.15, reach, 1.05);
     c.quadraticCurveTo(reach * .65, 3.7, 0, 3.5);
-    c.bezierCurveTo(-3, 3.5, -3, -3.5, 0, -3.5);
+    c.bezierCurveTo(-root, 3.5, -root, -3.5, 0, -3.5);
     paint(c, s ? colors.wing : colors.tips);
     if (!s && colors !== ayush) oval(c, reach * .72, 0, reach * .16, .66, colors.wing);
     c.restore();
@@ -284,8 +288,7 @@ export function drawSongbird(c, p, iris, pet) {
   feet(c, x, z, -2.66 * sway, jump, max(rest, flight, drag * .36));
   c.translate(z * sway, -14.25 - jump + 1.22 * sit + 4.3 * rest + breath);
   c.rotate(.075 * sway * z + x * .21 * flight);
-  // Overlap the near and far passes briefly as a limb rounds the body.
-  if (z > -.72) tail(c, colors, x, z, wag, flight);
+  if (z >= 0) tail(c, colors, x, z, wag, flight);
   function wings(far) {
     for (const s of sides) {
       const front = unit((.59 - x * s) / .14);
@@ -302,12 +305,7 @@ export function drawSongbird(c, p, iris, pet) {
   const width = 9.36 + 1.6 * abs(x);
   oval(c, 0, 0, width, 10, colors.crown, .96);
   bib(c, colors, x, z, width - .64, 9.36, 2.03);
-  if (z < -.53) {
-    c.save();
-    c.globalAlpha = unit((-z - .53) / .19);
-    tail(c, colors, x, z, wag, flight);
-    c.restore();
-  }
+  if (z < 0) tail(c, colors, x, z, wag, flight);
   wings(false);
   c.translate((3.54 + 2.35 * flight + rest) * x + .55 * p.gazeX,
     -11.12 + breath + 1.03 * sway + 5.1 * rest - stretch + 1.4 * purr + flight);
