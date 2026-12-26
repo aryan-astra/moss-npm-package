@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Moss grants this assembly access to its internal PetRenderer. -->
+    <AssemblyName>Moss.Tests</AssemblyName>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Moss" HintPath="native\Moss.dll" />
+    <Reference Include="Moss.Core" HintPath="native\Moss.Core.dll" />
+  </ItemGroup>
+</Project>
