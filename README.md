@@ -21,7 +21,11 @@ Sound is off by default. Add `sound` for quacks, purrs, trills, taps and rolls. 
 
 ## Install with npm
 
-The package is called `getmoss`. Install this exact release directly from the Moss website.
+```sh
+npm install getmoss
+```
+
+To install this exact release directly from the Moss website, use the tarball instead.
 
 ```sh
 npm install --allow-remote=root https://getmoss.pages.dev/v0.5.0/getmoss-0.5.0.tgz
