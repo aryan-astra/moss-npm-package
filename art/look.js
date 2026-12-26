@@ -29,7 +29,8 @@ function expand(hex) {
   return hex.length <= 5 ? '#' + hex.slice(1).replace(/./g, '$&$&') : hex;
 }
 
-function luma(hex) {
+// Encoded sRGB brightness on the same 0–255 scale as an ink channel.
+export function luma(hex) {
   const n = parseInt(hex.slice(1, 7), 16);
   return (54 * (n >> 16) + 183 * ((n >> 8) & 255) + 19 * (n & 255)) / 256;
 }

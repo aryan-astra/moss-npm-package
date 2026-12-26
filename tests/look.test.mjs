@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { normalizeLook, tint } from '../art/look.js';
+import { luma, normalizeLook, tint } from '../art/look.js';
 import { drawCompanion, normalizeLook as normalizeArt } from '../art/companions.js';
 import { createMotion } from '../art/motion.js';
 
@@ -28,6 +28,9 @@ test('empty and invalid look settings keep the original proportions and palette'
 });
 
 test('palette tinting preserves alpha and orders swatches around the requested colour', () => {
+  assert.equal(luma('#ffffff'), 255);
+  assert.equal(luma('#000000'), 0);
+  assert.equal(luma('#888888'), 136);
   const target = '#4080c0';
   assert.equal(tint('#888', target, '#888888'), target);
   assert.equal(tint('#1234', target), target + '44');
