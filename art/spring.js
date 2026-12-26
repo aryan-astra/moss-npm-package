@@ -1,5 +1,6 @@
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
+import { tint } from './look.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const tau = 2 * PI;
@@ -189,6 +190,8 @@ export function hop(p, stance) {
 }
 
 function sprout(c, p, turn, air, load) {
+  const leaf = color => tint(color, p.look?.earColor, '#b5dc4c');
+  const size = p.look?.earSize || 1;
   const swing = sin(p.stride - .7) * p.travel;
   const flick = sin(2.5 * p.time) * .1 + .21 * (p.turn || 0);
   c.save();
@@ -198,6 +201,7 @@ function sprout(c, p, turn, air, load) {
   const bend = -.32 - turn * (1.21 * air + .91 * (p.push || 0)) - .81 * p.sleep;
   curve(c, 0, .6, .16, -1.4, bend, -3.16, 1.21);
   c.translate(bend, -2.94);
+  if (size !== 1) c.scale(size, size);
   for (const s of sides) {
     c.save();
     c.scale(s * (1 - .2 * max(0, turn * s)), 1);
@@ -208,9 +212,9 @@ function sprout(c, p, turn, air, load) {
     c.moveTo(0, 0);
     c.bezierCurveTo(1.65, -4.08, 6.48, -4.53, 10.55, -.77);
     c.bezierCurveTo(8, 2.61, 3.72, 3.4, 0, 0);
-    fill(c, glaze(c, -3.5, 2.6, '#effc89', '#b5dc4c', '#71a238'));
-    curve(c, .1, .03, 4.04, -1.55, 7.75, -.8, .58, '#688d31');
-    curve(c, 3, -1.74, 4.4, -2.76, 6.65, -2.11, .58, '#f5ff9d');
+    fill(c, glaze(c, -3.5, 2.6, leaf('#effc89'), leaf('#b5dc4c'), leaf('#71a238')));
+    curve(c, .1, .03, 4.04, -1.55, 7.75, -.8, .58, leaf('#688d31'));
+    curve(c, 3, -1.74, 4.4, -2.76, 6.65, -2.11, .58, leaf('#f5ff9d'));
     c.restore();
   }
   c.restore();
@@ -230,13 +234,14 @@ function daisy(c, x, y) {
 
 // Bend from the shoulder into a rounded palm. The underside rolls into
 // view near the top of the swing and stays visible during a two-hand drag.
-function forearm(c, s, rootX, rootY, tip, bean, pads) {
+function forearm(c, s, rootX, rootY, tip, pelt, pads) {
   const { x, y, reach, contact } = tip;
   const len = hypot(x - rootX, y - rootY);
   const high = clamp((rootY - y - 4) / 10);
   const side = max(-1, min(1, (x - rootX) * .42 + .81 * s));
   const bend = -reach * min(5.6 + high * 9, len * .68) * mix(side, s, high);
-  const color = bean ? cream : fur;
+  const bean = !pelt;
+  const color = bean ? cream : pelt(fur);
   c.save();
   c.translate(rootX, rootY);
   const angle = atan2(rootX - x, y - rootY);
@@ -248,20 +253,22 @@ function forearm(c, s, rootX, rootY, tip, bean, pads) {
     c.lineTo(2.18, len);
     c.quadraticCurveTo(bend + 3.2, len * .53, 2.58, 0);
     if (bean) c.quadraticCurveTo(0, -3.61, -2.58, 0);
-    fill(c, glaze(c, 0, len, bean ? color : shade, color, '#fff9ee'), .81);
+    fill(c, glaze(c, 0, len, bean ? color : pelt(shade), color, bean ? '#fff9ee' : pelt('#fff9ee')), .81);
   }
   c.translate(0, len);
   if (contact) c.anchor?.('paw', 0, 0, 0);
   if (pads && reach > .01) pads.push({ x, y, reach, angle });
-  else palm(c, reach, bean);
+  else palm(c, reach, pelt);
   c.restore();
 }
 
-function palm(c, reach, bean) {
-  const color = bean ? cream : fur;
+function palm(c, reach, pelt) {
+  const bean = !pelt;
+  const color = bean ? cream : pelt(fur);
   const w = bean ? 3.46 : 2.94 + .55 * reach;
   const h = bean ? 3.19 : 2.54 + .57 * reach;
-  oval(c, 0, 0, w, h, glaze(c, -h, h, '#fffdf0', color, bean ? '#f8c384' : shade), .84);
+  const top = bean ? '#fffdf0' : pelt('#fffdf0');
+  oval(c, 0, 0, w, h, glaze(c, -h, h, top, color, bean ? '#f8c384' : pelt(shade)), .84);
   if (bean) {
     oval(c, -.7, -1.23, 1.23, .71, '#fffada');
     if (reach) {
@@ -314,9 +321,10 @@ function moss(c, p, iris) {
   c.quadraticCurveTo(.29, 14, -3.94, 12.35);
   c.quadraticCurveTo(-8.64, 12.56, -10.44, 9.3);
   c.quadraticCurveTo(-13.84, 8.56, -13.45, 4.44);
-  const base = iris ? '#9acd51' : '#a6bd4c';
-  const shade = iris ? '#68a449' : '#809639';
-  fill(c, glaze(c, -13, 13, iris ? '#ddf87a' : '#d9ec71', base, shade));
+  const green = iris ? '#9acd51' : '#a6bd4c';
+  const coat = color => tint(color, p.look?.coatColor, green);
+  const base = coat(green), shade = coat(iris ? '#68a449' : '#809639');
+  fill(c, glaze(c, -13, 13, coat(iris ? '#ddf87a' : '#d9ec71'), base, shade));
   c.beginPath();
   c.moveTo(-13.31, -2);
   c.quadraticCurveTo(-10.18, -1.24, -10.87, 1.7);
@@ -324,21 +332,21 @@ function moss(c, p, iris) {
   c.quadraticCurveTo(-1.09, 4.59, 1.38, 7.98);
   c.quadraticCurveTo(9.29, 9.87, 13.11, 4.75);
   c.bezierCurveTo(10.5, 14.57, -14.84, 15.63, -13.31, -2);
-  fill(c, glaze(c, 0, 13, base, shade, iris ? '#4b8442' : '#647734'), 0);
-  curve(c, -8.68, -7.54, -7.71, -9.09, -5.42, -8.35, .94, '#d7e977');
-  curve(c, -5.42, -8.35, -4.16, -11.17, -1.05, -10.2, 1, '#d7e977');
+  fill(c, glaze(c, 0, 13, base, shade, coat(iris ? '#4b8442' : '#647734')), 0);
+  curve(c, -8.68, -7.54, -7.71, -9.09, -5.42, -8.35, .94, coat('#d7e977'));
+  curve(c, -5.42, -8.35, -4.16, -11.17, -1.05, -10.2, 1, coat('#d7e977'));
   for (const s of sides) {
-    oval(c, s * 11.6, -3.11, 1.27, .78, '#d8ea83', 0, .49 * s);
-    oval(c, s * 10.03, -4.88, .53, .53, '#e9f694');
+    oval(c, s * 11.6, -3.11, 1.27, .78, coat('#d8ea83'), 0, .49 * s);
+    oval(c, s * 10.03, -4.88, .53, .53, coat('#e9f694'));
     const exposed = clamp(.34 + .97 * (-front - s * turn));
     if (exposed) {
       c.save();
       c.translate(7.24 * s + 1.96 * turn, .11 + s * 2.91);
       c.scale(exposed, exposed);
-      curve(c, -2.17, 1.3, -2, -.09, -.38, .1, .89, '#739137');
-      curve(c, -.38, .1, .81, -1.69, 2.09, -.52, .89, '#739137');
-      oval(c, -1.04, -1.04, .81, .54, '#e5f594', 0, -.4);
-      oval(c, 1.56, -2.37, .49, .49, '#edfb94');
+      curve(c, -2.17, 1.3, -2, -.09, -.38, .1, .89, coat('#739137'));
+      curve(c, -.38, .1, .81, -1.69, 2.09, -.52, .89, coat('#739137'));
+      oval(c, -1.04, -1.04, .81, .54, coat('#e5f594'), 0, -.4);
+      oval(c, 1.56, -2.37, .49, .49, coat('#edfb94'));
       c.restore();
     }
   }
@@ -394,7 +402,7 @@ function moss(c, p, iris) {
       // pointer crosses behind it during a held press.
       const dx = tip.x - centerX, dy = tip.y - centerY;
       const rim = min(1, 11.62 / max(1, hypot(dx, dy)));
-      forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip, true);
+      forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip);
     } else {
       if (!p.attack) c.anchor?.('paw', px, py, 0);
       c.translate(px, py);
@@ -427,12 +435,13 @@ function star(c, x, y, angle) {
 
 // The two sides of each taper share a moving elbow and wrist. Drawing
 // in shoulder-to-pad coordinates keeps the suckers on the bending arm.
-function tentacle(c, x, y, tx, ty, bend, tint, pads, reach) {
+function tentacle(c, x, y, tx, ty, bend, color, pads, reach, paint, width) {
   const dx = tx - x, dy = ty - y;
   const len = hypot(dx, dy);
   c.save();
   c.translate(x, y);
   c.rotate(atan2(-dx, dy));
+  if (width !== 1) c.scale(width, 1);
   const elbow = len * .36, wrist = len * .88;
   c.beginPath();
   c.moveTo(-3.72, 0);
@@ -440,7 +449,7 @@ function tentacle(c, x, y, tx, ty, bend, tint, pads, reach) {
   c.bezierCurveTo(-2.04, len + 3.41, 2.04, len + 3.41, 2.44, len);
   c.bezierCurveTo(bend * .73 + 3.19, wrist, bend + 4.66, elbow, 3.72, 0);
   c.quadraticCurveTo(.1, -4.51 + 1.28 * reach, -3.72, 0);
-  fill(c, glaze(c, 0, len + 2, '#8152b0', tint, '#dea1fb'), .83);
+  fill(c, glaze(c, 0, len + 2, paint('#8152b0'), paint(color), paint('#dea1fb')), .83);
   if (pads) {
     oval(c, 0, len, 1.19 + .55 * reach, .92 + .45 * reach, '#ffccde');
     oval(c, 0, len - .12, .58 + .26 * reach, .43 + .22 * reach, '#ed9ec8');
@@ -468,6 +477,8 @@ function inky(c, p, iris) {
   const y = -20.6 - 1.38 * pulse - .65 * breath + 7.12 * sleep + 1.42 * p.sit - 1.29 * idle
     - 1.69 * stretch - 1.92 * lift + 1.09 * purr + 1.85 * curl + 1.61 * g.hit - 1.47 * g.wind;
   const violet = iris ? '#c990ff' : '#bc92df';
+  const coat = color => tint(color, p.look?.coatColor, violet);
+  const feeler = p.look?.earColor ? color => tint(color, p.look.earColor, '#9465ba') : coat;
   const tips = [];
   // Each pair lags the preceding pair by a quarter beat. At a wall,
   // adjacent pads alternate between a long hold and a short recovery.
@@ -482,7 +493,10 @@ function inky(c, p, iris) {
       const gripWeight = (pair === 1 || pair === 2) ? grip * clamp(.75 + sin(phase) * .95) : 0;
       let shoulder = x + s * shoulders[pair];
       let joint = y + 7.71 - 3 * sleep;
-      const across = armSpan[pair];
+      // Customize the two outer feelers. The other six arms keep their
+      // original reach so a size change never shifts the planted pads.
+      const size = pair === 1 ? p.look?.earSize || 1 : 1;
+      const across = armSpan[pair] + (armSpan[pair] - shoulders[pair]) * (size - 1);
       const push = stroke.forward * travel * .73;
       let tx = s * (across * (1 - .25 * curl - .14 * drag - .18 * jump + .12 * sleep)
         + .91 * ripple + 2.44 * stretch + .84 * pulse) + turn * push
@@ -504,8 +518,8 @@ function inky(c, p, iris) {
       const arc = min(7.7 + 4.81 * up + 1.36 * ripple, .88 * hypot(tx - shoulder, ty - joint));
       const bend = mix(s * mix(1.73 + 1.81 * ripple + 1.92 * paddle + 2.7 * jump, -5.52, gripWeight),
         -curlSide * arc, reach);
-      const tint = pair < 2 ? '#9465ba' : pair === 2 && !raised ? '#b37ce4' : violet;
-      tentacle(c, shoulder, joint, tx, ty, bend, tint, pad, reach);
+      const color = pair < 2 ? '#9465ba' : pair === 2 && !raised ? '#b37ce4' : violet;
+      tentacle(c, shoulder, joint, tx, ty, bend, color, pad, reach, pair === 1 ? feeler : coat, size);
       if (pair === 2 && (!p.attack || tip?.contact)) c.anchor?.('paw', tx, ty, 0);
       if (pair >= 2 && !raised) c.anchor?.('foot', tx, ty + 2.48, clamp(1 + (ty + 2.48) * .51 - jump));
       if (raised) tips.push({ tx, ty, reach });
@@ -524,24 +538,24 @@ function inky(c, p, iris) {
   c.bezierCurveTo(-16.76, 1.54, -12.62, -13.53, 0, -13.53);
   c.bezierCurveTo(12.62, -13.53, 16.76, 1.54, 9.78, 8.63);
   c.bezierCurveTo(6.05, 12.39, -6.05, 12.39, -9.78, 8.63);
-  fill(c, glaze(c, -13.53, 10.9, iris ? '#f6c7ff' : '#e1bffd', violet, iris ? '#a464ee' : '#9161c4'));
+  fill(c, glaze(c, -13.53, 10.9, coat(iris ? '#f6c7ff' : '#e1bffd'), coat(violet), coat(iris ? '#a464ee' : '#9161c4')));
   c.beginPath();
   c.moveTo(-11.93, 2.63);
   c.bezierCurveTo(-10.61, 9.97, -5.25, 10.96, .34, 10.87);
   c.quadraticCurveTo(9.58, 10.82, 11.44, 4.45);
   c.quadraticCurveTo(-1.06, 13.57, -11.93, 2.63);
-  fill(c, iris ? '#b67bef' : '#a279cc', 0);
-  oval(c, -7.97, -5.92, 2.12, 1.19, '#ead1ff', 0, -.79);
-  oval(c, -4.9, -8.57, .81, .73, '#faeaff');
-  curve(c, 2.84, -11.68, 5.42, -11.1, 6.84, -9.08, .76, '#e7c5fa');
-  oval(c, 8.27, -6.26, .72, 1.32, '#e7c5fa', 0, -.78);
-  oval(c, 9.84, -3.66, .67, .67, '#e7c5fa');
+  fill(c, coat(iris ? '#b67bef' : '#a279cc'), 0);
+  oval(c, -7.97, -5.92, 2.12, 1.19, coat('#ead1ff'), 0, -.79);
+  oval(c, -4.9, -8.57, .81, .73, coat('#faeaff'));
+  curve(c, 2.84, -11.68, 5.42, -11.1, 6.84, -9.08, .76, coat('#e7c5fa'));
+  oval(c, 8.27, -6.26, .72, 1.32, coat('#e7c5fa'), 0, -.78);
+  oval(c, 9.84, -3.66, .67, .67, coat('#e7c5fa'));
   for (const s of sides) {
     const show = clamp(.23 - .83 * (depth + s * turn));
     if (show) {
-      oval(c, s * 6.37 + 2.57 * turn, .74, 1.52 * show, 1.39 * show, '#e7c4f6');
-      oval(c, s * 8.74 + 2.57 * turn, 2.93, .82 * show, .79 * show, '#f3d3ff');
-      oval(c, s * 4.66 + 2.57 * turn, 3.54, .62 * show, .66 * show, '#dbb3ee');
+      oval(c, s * 6.37 + 2.57 * turn, .74, 1.52 * show, 1.39 * show, coat('#e7c4f6'));
+      oval(c, s * 8.74 + 2.57 * turn, 2.93, .82 * show, .79 * show, coat('#f3d3ff'));
+      oval(c, s * 4.66 + 2.57 * turn, 3.54, .62 * show, .66 * show, coat('#dbb3ee'));
     }
   }
   if (iris && depth > -.72) {
@@ -562,7 +576,7 @@ function inky(c, p, iris) {
     if (!cover) continue;
     c.save();
     c.globalAlpha = cover;
-    oval(c, tx, ty, 2.59, 2.72, violet, .75);
+    oval(c, tx, ty, 2.59, 2.72, coat(violet), .75);
     oval(c, tx, ty, 1.65, 1.48, '#ffccde');
     oval(c, tx, ty, .84, .67, '#ed9ec8');
     c.restore();
@@ -573,6 +587,9 @@ const fur = '#fff5e9';
 const shade = '#efd8d0';
 
 function ear(c, p, s, turn, depth, air, load) {
+  const size = p.look?.earSize || 1;
+  const outside = color => tint(color, p.look?.earColor || p.look?.coatColor, fur);
+  const inside = color => tint(color, p.look?.earColor, fur);
   const twitch = max(0, sin(1.97 * p.time + 1.76 * s)) ** 24;
   const lag = sin(p.stride - .93 + s * .25) * p.travel;
   const sweep = turn * (.63 * air + .27 * p.travel + .31 * p.sleep + .23 * (p.push || 0));
@@ -581,6 +598,7 @@ function ear(c, p, s, turn, depth, air, load) {
     - 2.4 * (p.turn || 0) + 1.3 * s * p.sleep;
   c.save();
   c.translate(s * (2.47 + 1.54 * abs(depth)) - .86 * turn, -5.43);
+  if (size !== 1) c.scale(size, size);
   c.rotate(s * droop - sweep - .06 * sin(p.time * 3 + s) - .15 * lag);
   c.scale(1 - .11 * max(0, s * turn), 1 - .14 * air - .15 * p.curl - .07 * p.drag - .04 * (p.lift || 0));
   c.beginPath();
@@ -588,15 +606,15 @@ function ear(c, p, s, turn, depth, air, load) {
   c.bezierCurveTo(-5.2, -7.97, bend - 2.84, -15.59, bend + .21, -15.59);
   c.bezierCurveTo(bend + 3.49, -15.59, 4.38, -6.26, 2.54, .31);
   c.closePath();
-  fill(c, glaze(c, -15, 0, '#fffefb', s * turn > .5 ? shade : fur, '#e6c3bc'));
+  fill(c, glaze(c, -15, 0, outside('#fffefb'), outside(s * turn > .5 ? shade : fur), outside('#e6c3bc')));
   if (depth > -.48) {
     const w = clamp(depth + .48), top = .87 * bend;
     c.beginPath();
     c.moveTo(-1.42 * w, -.73);
     c.bezierCurveTo(-3.23 * w, -7.82, top - 1.31 * w, -13.67, top, -13.67);
     c.bezierCurveTo(top + 1.77 * w, -13.67, 2.29 * w, -6, 1.14 * w, -.73);
-    fill(c, glaze(c, -13.67, -.73, '#ef859d', '#ffa5ab', '#ffd2bd'), 0);
-    curve(c, .58 * top - .93, -9.01, .81 * top - .66, -11.22, top, -11.98, .55 * w, '#ffdfca');
+    fill(c, glaze(c, -13.67, -.73, inside('#ef859d'), inside('#ffa5ab'), inside('#ffd2bd')), 0);
+    curve(c, .58 * top - .93, -9.01, .81 * top - .66, -11.22, top, -11.98, .55 * w, inside('#ffdfca'));
   }
   c.restore();
 }
@@ -621,6 +639,7 @@ function bow(c, x, y, angle) {
 
 function clover(c, p, iris) {
   const g = gesture(p);
+  const pelt = color => tint(color, p.look?.coatColor, fur);
   const { time, travel, sprint, sleep, stretch, sit, curl, drag } = p;
   const stance = .39 - .11 * sprint;
   const { air, load, rise, lift } = hop(p, stance);
@@ -647,13 +666,13 @@ function clover(c, p, iris) {
   const tail = () => {
     const x = hip - turn * 6.82;
     const y = bodyY - 1.21 + 3.85 * max(0, -depth) + .84 * sin(4.83 * time) - 1.8 * sway;
-    oval(c, x, y, 3.93, 3.77, glaze(c, y - 4, y + 4, '#ffffff', fur, shade), .87);
-    curve(c, x - 2.16, y + .17, x - .53, y + 2.53, x + 1.39, y + 1.49, .95, shade);
+    oval(c, x, y, 3.93, 3.77, glaze(c, y - 4, y + 4, '#ffffff', pelt(fur), pelt(shade)), .87);
+    curve(c, x - 2.16, y + .17, x - .53, y + 2.53, x + 1.39, y + 1.49, .95, pelt(shade));
   };
   if (depth >= -.14) tail();
-  const coat = glaze(c, bodyY - 7, bodyY + 7, fur, '#f6e0d8', '#dcafa6');
+  const coat = glaze(c, bodyY - 7, bodyY + 7, pelt(fur), pelt('#f6e0d8'), pelt('#dcafa6'));
   oval(c, .63 * hip, bodyY, 8.26 + 1.19 * abs(turn) * long, 8.07, coat, .92);
-  oval(c, chest, bodyY - .46, 6.57, 7.96, glaze(c, bodyY - 7, bodyY + 7, shade, '#fffdf5', fur));
+  oval(c, chest, bodyY - .46, 6.57, 7.96, glaze(c, bodyY - 7, bodyY + 7, pelt(shade), pelt('#fffdf5'), pelt(fur)));
   // Forefeet land first. The rear pair stays planted through the push
   // and sweeps back under the haunches just before the next touchdown.
   for (const s of turn < 0 ? sides : leftLast) {
@@ -674,7 +693,7 @@ function clover(c, p, iris) {
     c.save();
     c.translate(heel, y);
     c.rotate(heelRoll);
-    oval(c, 0, 0, 3.48 + 1.04 * abs(turn), 2.47, far > .5 ? shade : fur, .84);
+    oval(c, 0, 0, 3.48 + 1.04 * abs(turn), 2.47, pelt(far > .5 ? shade : fur), .84);
     curve(c, s * 1.65, 1.73, s * 1.57, .99, s * 1.21, .7, .44, '#ae7e78');
     c.restore();
   }
@@ -700,7 +719,7 @@ function clover(c, p, iris) {
     c.globalAlpha = visible;
     const cheek = mix(max(-1, min(1, (tip.x - chest) / 8)), s, clamp((-tip.y - 13) / 12));
     const shoulder = mix(3.53 * s, 5.24 * cheek, tip.reach);
-    forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false, pads);
+    forearm(c, s, chest + shoulder, bodyY - 1.45, tip, pelt, pads);
     if (!active) c.anchor?.('foot', x, y + 2.54, visible * clamp(1 - 4 * swing - jump - curl - lift));
     c.restore();
   }
@@ -719,12 +738,12 @@ function clover(c, p, iris) {
   c.bezierCurveTo(11.34, 6.71, 6.27, 9.16, 0, 9.16);
   c.bezierCurveTo(-6.27, 9.16, -11.34, 6.71, -10.62, .59);
   c.bezierCurveTo(-10.4, -5.63, -6.54, -9.49, 0, -9.49);
-  fill(c, glaze(c, -10, 10, '#fffef8', fur, '#f6ded3'));
+  fill(c, glaze(c, -10, 10, pelt('#fffef8'), pelt(fur), pelt('#f6ded3')));
   c.beginPath();
   c.moveTo(-9.74, 2.58);
   c.bezierCurveTo(-7.55, 10.61, 6.67, 10.74, 9.5, 3.44);
   c.quadraticCurveTo(-.59, 10.13, -9.74, 2.58);
-  fill(c, shade, 0);
+  fill(c, pelt(shade), 0);
   if (iris) bow(c, 4.92 + .98 * turn, -8.58, .17 + .16 * sway + .22 * turn);
   c.translate(0, 2.04);
   face(c, p, iris, 'clover', yaw, 8.67, '#ef6895');
@@ -733,7 +752,7 @@ function clover(c, p, iris) {
     c.save();
     c.translate(pad.x, pad.y);
     c.rotate(pad.angle);
-    palm(c, pad.reach, false);
+    palm(c, pad.reach, pelt);
     c.restore();
   }
 }

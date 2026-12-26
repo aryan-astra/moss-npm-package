@@ -37,3 +37,25 @@ for (const pet of pets) {
     });
   }
 }
+
+for (const pet of ['moss', 'inky', 'clover']) {
+  for (const variant of ['original', 'anime']) {
+    test(pet + ' ' + variant + ' separates the coat and appendage colors from gait and touch', () => {
+      const coatColor = '#2a85c5', earColor = '#ea6327';
+      const coat = frame(pet, variant, { coatColor });
+      const ears = frame(pet, variant, { earColor });
+      assert.ok(coat.colors.includes(coatColor));
+      assert.ok(ears.colors.includes(earColor));
+      const pose = { facing: .94, travel: 1, stride: 3.2, sprint: 1, sit: 0 };
+      const base = frame(pet, variant, undefined, pose);
+      for (const earSize of [.75, 1.25]) {
+        const look = { coatColor, earColor, earSize };
+        const custom = frame(pet, variant, look, pose);
+        assert.ok(custom.colors.includes(coatColor) && custom.colors.includes(earColor));
+        assert.notDeepEqual(custom.scales, base.scales);
+        assert.deepEqual(custom.plants, base.plants);
+        assert.deepEqual(custom.anchors, base.anchors);
+      }
+    });
+  }
+}
