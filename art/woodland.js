@@ -1,4 +1,4 @@
-import { pawStep } from './gait.js';
+import { hasPawTarget, pawStep } from './gait.js';
 
 const { PI, sin, cos, min, max, sqrt } = Math;
 const tau = 2 * PI;
@@ -325,7 +325,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const click = !climb && (!p.action || p.action === 'idle' || p.action === 'left'
     || p.action === 'right' || p.action === 'both' || p.action === 'drag');
   const strike = max(drag, click ? paw : 0);
-  const tracking = Math.hypot(p.aimX || 0, p.aimY || 0) > 1;
+  const tracking = hasPawTarget(p);
   const contact = tracking && p.attack != null ? p.attack : strike * strike;
   const hit = max(drag, min(strike, contact));
   const wind = strike - hit;
@@ -446,7 +446,7 @@ export function drawWoodland(c, p, eyes, pet) {
     const cross = 8.62 * max(0, -s * dx);
     // Spread a pair perpendicular to the aim, then follow with the shoulder.
     const pair = p.side ? drag : 1;
-    const goalX = tracking ? aimX - s * pair * dy * 3.84 : 14.73 * s + 1.94 * dx;
+    const goalX = tracking ? aimX + s * pair * (distance <= 1 ? 1 : -dy) * 3.84 : 14.73 * s + 1.94 * dx;
     const goalY = tracking ? -18 + aimY + s * pair * dx * 3.84 : -15.9 + 2.61 * dy;
     const rootX = center + s * 6.1 + x * (1.67 + 1.11 * swing) - 2.37 * s * x * x;
     const rootY = belly - .57 + 1.73 * sleep - 1.26 * open;

@@ -1,5 +1,12 @@
 const tau = 2 * Math.PI;
 
+// Native gesture previews have an attack envelope but no pointer. A live
+// web click can also land exactly on the origin of the drawing.
+export function hasPawTarget(p) {
+  return p.aimX != null && p.aimY != null && (p.aimX !== 0 || p.aimY !== 0
+    || (p.attack > 0 && (p.action == null || p.action === 'idle')));
+}
+
 // Phase is in radians from touchdown. Distance is the body's travel in
 // drawing units per cycle. Stance is the fraction spent on the ground.
 export function pawStep(phase, distance, stance) {

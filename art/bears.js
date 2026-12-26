@@ -1,4 +1,4 @@
-import { pawStep } from './gait.js';
+import { hasPawTarget, pawStep } from './gait.js';
 
 // Maple and Boba share a short-legged gait. Local coordinates run from the
 // soles at zero to the ears at -39, with the viewer just above the ground.
@@ -319,7 +319,7 @@ export function drawBear(c, p, eyes, pet) {
     || p.action === 'build' || p.action === 'kick' || p.action === 'pounce' || p.action === 'jump';
   const tap = flourish ? 0 : paw * (1 - climb);
   const press = max(drag, tap);
-  const hasAim = !!(p.aimX || p.aimY);
+  const hasAim = hasPawTarget(p);
   const timed = p.attack != null && (hasAim || p.attack > 0 || lift > 0);
   const contact = max(drag, min(tap, timed ? p.attack : tap * tap));
   const wind = min(press, (timed ? 1 : 2.54) * (press - contact));
@@ -349,6 +349,7 @@ export function drawBear(c, p, eyes, pet) {
   const axisY = !hasAim ? 0 : targetX / distance;
   const up = clamp(-targetY / 11);
   const palms = [];
+  let touchX = 0, touchY = 0, contacts = 0;
   function limbs(near) {
     for (const end of sides) for (const s of sides) {
       const fore = end > 0;
@@ -395,7 +396,7 @@ export function drawBear(c, p, eyes, pet) {
         const land = min(grab, contact);
         fx = mix(fx, px, land) + (4.91 * s - .12 * targetX) * wind;
         fy = mix(fy, py - 18, land) - 9.66 * wind;
-        const radius = min(1, 23 / max(1, sqrt(fx * fx + (fy + 18) ** 2)));
+        const radius = min(1, 23.8 / max(1, sqrt(fx * fx + (fy + 18) ** 2)));
         fx *= radius;
         fy = (fy + 18) * radius - 18;
       }
@@ -415,7 +416,11 @@ export function drawBear(c, p, eyes, pet) {
       }
       const weight = 1 - max(reach, jump, lift, curl, fore ? max(seated, p.purr) : 0, clamp(high * 3));
       c.anchor?.('foot', fx, fy + 3.12, weight);
-      if (fore && s === (side || 1)) c.anchor?.('paw', fx, fy, 0);
+      if (chosen) {
+        touchX += fx;
+        touchY += fy;
+        contacts++;
+      }
     }
   }
   limbs(false);
@@ -435,6 +440,7 @@ export function drawBear(c, p, eyes, pet) {
     c.restore();
   }
   limbs(true);
+  c.anchor?.('paw', touchX / contacts, touchY / contacts, 0);
   if (z < 0) {
     c.save();
     c.globalAlpha = clamp(-3 * z);

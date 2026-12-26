@@ -1,4 +1,4 @@
-import { pawStep } from './gait.js';
+import { hasPawTarget, pawStep } from './gait.js';
 import { hounds } from './hounds.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
@@ -109,7 +109,7 @@ function tail(c, p, fur, hip, x, z, rest) {
 
 // The knee pushes forward and the elbow folds back as a planted leg shortens.
 // In the limb's local frame y runs from the shoulder to the wrist.
-function leg(c, fur, fox, fore, far, root, foot, reach, angle, leading, x, side) {
+function leg(c, fur, fox, fore, far, root, foot, reach, angle, x, side) {
   const dx = foot[0] - root[0], dy = foot[1] - root[1];
   const length = hypot(dx, dy);
   const width = fore ? 2.35 : 3.35;
@@ -148,7 +148,6 @@ function leg(c, fur, fox, fore, far, root, foot, reach, angle, leading, x, side)
   c.save();
   c.translate(...foot);
   c.rotate(angle);
-  if (leading) c.anchor?.('paw', 0, 0, 0);
   c.scale(1 + .24 * reach, 1 + .5 * reach);
   c.beginPath();
   c.moveTo(-2.84, .24);
@@ -532,13 +531,11 @@ function collar(c, fur, iris, neck, x, z, sway) {
 // Once a foot leaves the ground, gesture in screen space. For a two-paw
 // grip the wrists straddle the pointer perpendicular to the reach.
 function swat(p, foot, root, side, weight, aimX, aimY, show) {
-  // Studio previews have a full attack envelope but no pointer coordinates.
-  // Keep the paw outside the cheek in that pose.
-  const tracking = !show && !!(p.aimX || p.aimY);
+  const tracking = !show && hasPawTarget(p);
   const touch = show ? 0 : max(p.drag, tracking ? p.attack ?? weight : weight * weight);
-  const pair = !p.side || p.drag > .05;
+  const pair = p.side ? p.drag : 1;
   const distance = max(1, hypot(p.aimX || 0, p.aimY || 0));
-  const spread = pair ? 4.2 * side : 0;
+  const spread = 4.2 * side * pair;
   const targetX = tracking ? p.aimX + spread * (distance > 1 ? -p.aimY / distance : 1)
     : 15.65 * side + 2.34 * aimX;
   const targetY = tracking ? p.aimY - 18 + spread * p.aimX / distance : -17 + 2.65 * aimY;
@@ -609,12 +606,13 @@ export function drawCanid(c, p, eyes, pet) {
   const nod = p.tilt + .06 * swing + x * (.06 * sprint + .19 * bow + .09 * drag + .085 * push)
     + .21 * sleep + .05 * lean + .13 * p.purr * sin(time * 7);
 
+  let touchX = 0, touchY = 0, contacts = 0;
   function paws(layer) {
     for (const fore of [false, true]) {
       for (const s of sides) {
         const side = -s;
-        const leading = fore && side === (p.side || 1);
-        const active = fore ? max(drag, leading || !p.side ? paw : 0) : 0;
+        const leading = fore && (!p.side || side === p.side);
+        const active = fore ? max(drag, leading ? paw : 0) : 0;
         const far = (fore ? z : -z) * .68 + s * x < 0;
         const order = active > .05 ? 2 : far ? 0 : 1;
         if (order !== layer) continue;
@@ -639,7 +637,12 @@ export function drawCanid(c, p, eyes, pet) {
         const pitch = .5 * x * step.roll * run + active * (.48 * side + .62 * aimX);
         const weight = 1 - max(active, jump, lift, climb, curl, min(1, step.lift * run * 3));
         c.anchor?.('foot', foot[0], foot[1] + 2.57, weight);
-        leg(c, fur, fox, fore, !layer, root, foot, active, pitch, leading, x, side);
+        if (leading) {
+          touchX += foot[0];
+          touchY += foot[1];
+          contacts++;
+        }
+        leg(c, fur, fox, fore, !layer, root, foot, active, pitch, x, side);
       }
     }
   }
@@ -684,5 +687,6 @@ export function drawCanid(c, p, eyes, pet) {
     c.restore();
   }
   if (paw > .05 || drag > .05) paws(2);
+  c.anchor?.('paw', touchX / contacts, touchY / contacts, 0);
   c.restore();
 }
