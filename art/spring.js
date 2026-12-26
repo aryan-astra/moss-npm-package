@@ -27,10 +27,14 @@ export function gesture(p) {
 
 export function hand(p, g, s, x, y, span) {
   const active = !p.side || p.side === s;
-  const reach = active ? max(p.paw, p.drag) : p.drag;
-  if (!reach) return { x, y, reach };
-  const hit = active ? g.hit : p.drag;
-  const both = !p.side || p.drag > .01;
+  // Drag decays continuously after release. A withdrawing hand can still
+  // animate without pulling the next single-paw contact off target.
+  const contact = !p.attack || active;
+  const drag = p.drag > .01 ? p.drag : 0;
+  const reach = active ? max(p.paw, drag) : drag;
+  if (!reach) return { x, y, reach, contact };
+  const hit = active ? g.hit : drag;
+  const both = !p.side || (!p.attack && drag > 0);
   const radius = min(span, max(16, g.aim));
   const gap = both ? 4 : 0;
   // Project a two-paw grip onto the tangent at the contact point.
@@ -45,7 +49,7 @@ export function hand(p, g, s, x, y, span) {
   return {
     x: mix(x, highX, reach) + hit * (tx - highX),
     y: mix(y, high, reach) + hit * (max(-37, min(.42, ty)) - high),
-    reach,
+    reach, contact,
   };
 }
 
@@ -212,8 +216,8 @@ function daisy(c, x, y) {
 
 // Bend from the shoulder into a rounded palm. The underside rolls into
 // view near the top of the swing and stays visible during a two-hand drag.
-function forearm(c, s, rootX, rootY, tip, bean, contact, pads) {
-  const { x, y, reach } = tip;
+function forearm(c, s, rootX, rootY, tip, bean, pads) {
+  const { x, y, reach, contact } = tip;
   const len = hypot(x - rootX, y - rootY);
   const high = clamp((rootY - y - 4) / 10);
   const side = max(-1, min(1, (x - rootX) * .42 + .81 * s));
@@ -376,7 +380,7 @@ function moss(c, p, iris) {
       // pointer crosses behind it during a held press.
       const dx = tip.x - centerX, dy = tip.y - centerY;
       const rim = min(1, 11.62 / max(1, hypot(dx, dy)));
-      forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip, true, true);
+      forearm(c, s, centerX + dx * rim, centerY + dy * rim, tip, true);
     } else {
       if (!p.attack) c.anchor?.('paw', px, py, 0);
       c.translate(px, py);
@@ -487,7 +491,7 @@ function inky(c, p, iris) {
         -curlSide * arc, reach);
       const tint = pair < 2 ? '#9465ba' : pair === 2 && !raised ? '#b37ce4' : violet;
       tentacle(c, shoulder, joint, tx, ty, bend, tint, pad, reach);
-      if (pair === 2 && (!p.attack || raised)) c.anchor?.('paw', tx, ty, 0);
+      if (pair === 2 && (!p.attack || tip?.contact)) c.anchor?.('paw', tx, ty, 0);
       if (pair >= 2 && !raised) c.anchor?.('foot', tx, ty + 2.48, clamp(1 + (ty + 2.48) * .51 - jump));
       if (raised) tips.push({ tx, ty, reach });
     }
@@ -679,7 +683,7 @@ function clover(c, p, iris) {
     c.globalAlpha = visible;
     const cheek = mix(max(-1, min(1, (tip.x - chest) / 8)), s, clamp((-tip.y - 13) / 12));
     const shoulder = mix(3.53 * s, 5.24 * cheek, tip.reach);
-    forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false, !p.attack || active, pads);
+    forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false, pads);
     if (!active) c.anchor?.('foot', x, y + 2.54, visible * clamp(1 - 4 * swing - jump - curl - lift));
     c.restore();
   }

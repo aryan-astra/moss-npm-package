@@ -61,6 +61,14 @@ for (const name of ['moss', 'inky', 'clover', 'frog', 'axolotl']) {
       assert.ok(foot.length <= 4 && foot.every(point => point[2] === 0));
     }
   });
+  test(name + ' releases the second hand when a drag decays into a tap', () => {
+    for (const drag of [.19, .001]) {
+      const p = { ...createMotion().pose, side: 1, aimX: 18, aimY: 0, attack: 1, paw: 1, drag };
+      const { paw } = anchors(draw, name, p);
+      assert.equal(paw.length, 1);
+      assert.ok(Math.hypot(paw[0][0] - 18, paw[0][1] + 18) < .01);
+    }
+  });
 }
 
 test('hop compression and flight repeat over unbounded native strides', () => {

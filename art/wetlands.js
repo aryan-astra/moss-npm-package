@@ -276,7 +276,7 @@ export function drawWetland(c, p, iris, pet) {
     const visible = max(1 - back, tip.reach);
     if (visible) limb(c, chest + 4.22 * s, body - 1.5, tip.x, tip.y, bend, coat.base,
       (jumping ? 2.29 : 1.93) * visible);
-    if (!p.attack || tip.reach) c.anchor?.('paw', tip.x, tip.y, 0);
+    if (tip.contact) c.anchor?.('paw', tip.x, tip.y, 0);
     if (tip.reach) pads.push({ s, tip });
     else if (visible) {
       foot(c, coat, tip.x, tip.y, -.18 * s, visible);
