@@ -1,3 +1,4 @@
+import { luma, tint } from './look.js';
 import { pawStep } from './gait.js';
 
 const { PI, abs, cos, hypot, max, min, sin, sqrt } = Math;
@@ -45,8 +46,10 @@ function contour(c, points, radii) {
 // Positive depth faces the viewer. Anatomical left and right keep their
 // timing when they trade places in the painter's order on a turn.
 export function drawCat(c, p, iris) {
-  const fur = iris ? '#17152e' : '#050508';
-  const far = iris ? '#302b4a' : '#22202c';
+  const { coatColor, earColor, eyeColor, eyeSize = 1, earSize = 1 } = p.look || {};
+  const fur = coatColor || (iris ? '#17152e' : '#050508');
+  const dark = luma(fur) < 106;
+  const far = coatColor ? tint(dark ? '#999' : '#666', fur, '#888') : iris ? '#302b4a' : '#22202c';
   const { time, stride, travel, sprint, paw, side, sleep, drag, stretch, curl } = p;
   const { turn = 0, push = 0, jump = 0, attack = 0, aimX = 0, aimY = 0 } = p;
   const forward = cos(p.facing), depth = sin(p.facing);
@@ -187,8 +190,8 @@ export function drawCat(c, p, iris) {
     const contrast = max(wave, sit * max(0, depth));
     if (front && !behind && contrast > .02) {
       c.save();
-      c.globalAlpha = .28 * contrast;
-      c.fillStyle = '#d9d4f2';
+      c.globalAlpha = (coatColor ? .54 : .28) * contrast;
+      c.fillStyle = dark ? '#d9d4f2' : '#302b4a';
       const dx = -hand * 2.4;
       contour(c, [[root[0] + dx, root[1] + 1.2], [elbow[0] + dx, elbow[1]],
         [ankle[0] + dx, ankle[1]]], [0, .35, 0]);
@@ -247,6 +250,11 @@ export function drawCat(c, p, iris) {
       c.translate(sign * (1.3 + 4.05 * abs(view)) - look * 1.7, -3.7);
       c.scale(sign, 1);
       c.rotate(.12 + .22 * flick + .42 * gather - back);
+      if (earSize !== 1) {
+        const fold = clamp(4 * (p.dizzy || 0)) * max(0, earSize - 1);
+        c.scale(earSize, earSize - fold);
+      }
+      if (earColor) c.fillStyle = earColor;
       c.beginPath();
       c.moveTo(-5, -2.3);
       c.bezierCurveTo(-3.4, -5, -.8, -11.6, .66, -11.6);
@@ -254,7 +262,7 @@ export function drawCat(c, p, iris) {
       c.fill();
       if (view > 0) {
         c.globalAlpha = min(1, view * 2);
-        c.fillStyle = iris ? '#e994b3' : '#252334';
+        c.fillStyle = iris ? '#e994b3' : earColor || coatColor ? tint('#aaa', earColor || fur, '#888') : '#252334';
         c.beginPath();
         c.moveTo(-2.6, -4);
         c.quadraticCurveTo(.75, -12.6, 1.2, -8.5);
@@ -263,7 +271,16 @@ export function drawCat(c, p, iris) {
       }
       c.restore();
     }
+    if (coatColor) {
+      const sheen = c.createLinearGradient(0, -8, 0, 8);
+      sheen.addColorStop(0, tint('#aaa', fur, '#888'));
+      sheen.addColorStop(.37, fur);
+      sheen.addColorStop(.8, fur);
+      sheen.addColorStop(1, tint('#777', fur, '#888'));
+      c.fillStyle = sheen;
+    }
     oval(c, [0, 0], 8.93, 8.18);
+    if (coatColor) c.fillStyle = fur;
     if (iris && view > 0) {
       c.save();
       c.translate(look * 6.6, -5.25);
@@ -273,7 +290,7 @@ export function drawCat(c, p, iris) {
       c.fillStyle = fur;
       oval(c, [.76, -.6], 1.46);
       c.translate(0, 9.4);
-      c.strokeStyle = '#ffcdcf';
+      c.strokeStyle = dark ? '#ffcdcf' : '#392237';
       c.lineWidth = .46;
       c.beginPath();
       c.moveTo(-1.48, 0);
@@ -300,8 +317,9 @@ export function drawCat(c, p, iris) {
         c.fillStyle = '#f78bab';
         oval(c, [.72 * sign, 3.25], 1.27, .57);
       }
+      if (eyeSize !== 1) c.scale(eyeSize, eyeSize);
       c.lineWidth = .84;
-      c.strokeStyle = gold;
+      c.strokeStyle = eyeColor || gold;
       c.beginPath();
       if (sleep > .47 || p.blink > .64 || p.purr > .12 || stretch > .45) {
         c.moveTo(-1.9, 0);
@@ -315,9 +333,21 @@ export function drawCat(c, p, iris) {
         c.stroke();
       } else if (iris) {
         c.scale(2.36, 2.69 * (1 - p.blink));
-        iris(c, p, gold);
+        iris(c, p, eyeColor || gold);
       } else {
         c.ellipse(0, 0, 2.01, 2.14 * (1 - p.blink), 0, 0, tau);
+        // The original silhouette doubles as the pupil only on black fur.
+        if (coatColor) {
+          c.fillStyle = '#100c1c';
+          c.fill();
+        }
+        if ((eyeColor || coatColor) && dark === (luma(eyeColor || gold) < 106)) {
+          c.save();
+          c.lineWidth = 1.24;
+          c.strokeStyle = dark ? '#ffefd5' : '#382939';
+          c.stroke();
+          c.restore();
+        }
         c.stroke();
         c.fillStyle = '#fff4c2';
         oval(c, [-.63 + .6 * p.gazeX, -.74 + .5 * p.gazeY], .42 * (1 - p.blink));
