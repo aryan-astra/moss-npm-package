@@ -1,0 +1,342 @@
+const pets = new Set([
+  'snorlax', 'moss', 'pip', 'lark', 'inky', 'clover', 'puck', 'waffle',
+  'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
+]);
+
+// Sheet row, seconds per cycle, number of cycles before resuming the chase.
+const clips = {
+  idle: [0, 2.4, Infinity],
+  pat: [3, 1.2, 1],
+  wave: [4, 1.45, 1],
+  sleep: [5, 2.8, Infinity],
+  dizzy: [6, 1.25, 2],
+  dance: [7, 1.05, 3],
+};
+const controls = 'a[href],button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]';
+const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+
+export class MossPet extends (globalThis.HTMLElement ?? class {}) {
+  static observedAttributes = [
+    'pet', 'variant', 'size', 'mode', 'speed', 'hue', 'paused', 'reduced-motion', 'asset-base',
+  ];
+
+  #canvas;
+  #listeners;
+  #resize;
+  #intersection;
+  #motion;
+  #visible = true;
+  #pending;
+  #sheet;
+  #frame;
+  #timer;
+  #last;
+  #drawn;
+  #width = 0;
+  #height = 0;
+  #size = 80;
+  #speed = 1;
+  #x;
+  #y;
+  #vx = 0;
+  #vy = 0;
+  #direction = 1;
+  #stride = 0;
+  #target;
+  #rub;
+  #action;
+  #age = 0;
+
+  constructor() {
+    super();
+    const root = this.attachShadow({ mode: 'open' });
+    const style = this.ownerDocument.createElement('style');
+    style.textContent = `
+      :host {
+        position: fixed; inset: 0; display: block; z-index: 2147483646;
+        contain: strict; overflow: hidden; pointer-events: none;
+      }
+      :host([mode="local"]) { position: absolute; z-index: auto; }
+      :host([hidden]) { display: none; }
+      canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+      ::slotted(*) { pointer-events: auto; }
+    `;
+    this.#canvas = this.ownerDocument.createElement('canvas');
+    this.#canvas.setAttribute('aria-hidden', 'true');
+    root.append(style, this.#canvas, this.ownerDocument.createElement('slot'));
+  }
+
+  connectedCallback() {
+    this.#listen();
+    this.#resize = new ResizeObserver(this.#layout);
+    this.#resize.observe(this);
+    this.#intersection = new IntersectionObserver(([entry]) => {
+      this.#visible = entry.isIntersecting;
+      this.#restart();
+    });
+    this.#intersection.observe(this);
+    this.#layout();
+    this.#load();
+  }
+
+  disconnectedCallback() {
+    this.#listeners?.abort();
+    this.#listeners = this.#pending = this.#sheet = null;
+    this.#resize?.disconnect();
+    this.#intersection?.disconnect();
+    this.#stop();
+  }
+
+  attributeChangedCallback(name, before, after) {
+    if (!this.#listeners || before === after) return;
+    if (['pet', 'variant', 'asset-base'].includes(name)) {
+      this.#load();
+    } else {
+      if (name === 'mode') this.#listen();
+      this.#layout();
+    }
+  }
+
+  pause() { this.setAttribute('paused', ''); }
+  resume() { this.removeAttribute('paused'); }
+
+  play(action) {
+    if (typeof action !== 'string' || !Object.hasOwn(clips, action)) {
+      throw new RangeError(`Unknown Moss action: ${String(action)}`);
+    }
+    this.#action = action;
+    this.#age = this.#vx = this.#vy = 0;
+    this.#rub = null;
+    this.#restart();
+    this.#emit('moss-action', { action });
+  }
+
+  follow() {
+    this.#action = null;
+    this.#age = 0;
+    this.#restart();
+  }
+
+  #emit(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
+  }
+
+  #load() {
+    this.#pending = this.#sheet = this.#drawn = null;
+    this.#stop();
+    this.#canvas.hidden = true;
+    const pet = this.getAttribute('pet') ?? 'snorlax';
+    const variant = this.getAttribute('variant') ?? 'original';
+    const detail = { pet, variant, src: '' };
+    const fail = message => this.#emit('moss-error', { ...detail, message });
+    if (!pets.has(pet) || !['original', 'anime'].includes(variant)) {
+      return fail('Unknown Moss pet or variant');
+    }
+    try {
+      const base = this.getAttribute('asset-base');
+      const folder = base ? new URL(base, this.baseURI) : new URL('./assets/', import.meta.url);
+      if (!folder.pathname.endsWith('/')) folder.pathname += '/';
+      detail.src = new URL(`${pet}-${variant}.webp`, folder).href;
+    } catch {
+      return fail('Invalid Moss asset base');
+    }
+
+    const image = this.#pending = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      if (this.#pending !== image) return;
+      this.#pending = null;
+      if (image.naturalWidth !== image.naturalHeight || image.naturalWidth % 8 !== 0) {
+        return fail('Expected an 8 by 8 Moss sprite sheet');
+      }
+      this.#sheet = image;
+      this.#canvas.hidden = false;
+      this.#restart();
+      this.#emit('moss-ready', detail);
+    };
+    image.onerror = () => {
+      if (this.#pending !== image) return;
+      this.#pending = null;
+      fail('Could not load Moss sprite sheet');
+    };
+    image.src = detail.src;
+  }
+
+  #listen() {
+    this.#listeners?.abort();
+    this.#listeners = new AbortController();
+    const options = { passive: true, capture: true, signal: this.#listeners.signal };
+    const view = this.ownerDocument.defaultView;
+    const scope = this.getAttribute('mode') === 'local' ? this.parentNode : view;
+    scope.addEventListener('pointermove', this.#point, options);
+    // Click includes a completed tap. Never capture a touch or follow a scroll gesture.
+    scope.addEventListener('click', this.#point, options);
+    view.addEventListener('resize', this.#layout, options);
+    this.ownerDocument.addEventListener('visibilitychange', this.#restart, options);
+    this.#motion = view.matchMedia('(prefers-reduced-motion: reduce)');
+    this.#motion.addEventListener('change', this.#restart, options);
+    this.#target = this.#rub = this.#x = this.#y = null;
+    this.#vx = this.#vy = 0;
+  }
+
+  get #reduced() {
+    return this.hasAttribute('reduced-motion') || this.#motion.matches;
+  }
+
+  #point = event => {
+    const click = event.type === 'click';
+    if (!this.#sheet || !this.#size || !this.#visible || this.hasAttribute('paused')) return;
+    if (click && (event.button !== 0 || (!event.detail && !event.clientX && !event.clientY))) return;
+    if (!click && event.pointerType === 'touch') return;
+    if (event.composedPath().some(el => el.matches?.(controls))) return;
+    const bounds = this.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return;
+
+    const near = Math.hypot(x - this.#x, y - this.#y) < this.#size * 0.6;
+    if (click && near) return this.play('pat');
+    if (this.#reduced) return;
+    this.#target = { x, y };
+    if (!this.#action) this.#age = 0;
+    this.#request();
+    if (!near || click || this.#action === 'dizzy') {
+      this.#rub = null;
+      return;
+    }
+    // Ignore jitter. Three quick direction changes across the face count as a rub.
+    const time = event.timeStamp;
+    const rub = this.#rub;
+    if (!rub || time - rub.time > 260) {
+      this.#rub = { x, time, direction: 0, turns: 0 };
+    } else if (Math.abs(x - rub.x) > this.#size * 0.12) {
+      const direction = Math.sign(x - rub.x);
+      if (direction === -rub.direction) rub.turns++;
+      Object.assign(rub, { x, time, direction });
+      if (rub.turns >= 3) this.play('dizzy');
+    }
+  };
+
+  #number(name, fallback, min, max) {
+    const raw = this.getAttribute(name)?.trim();
+    return raw && Number.isFinite(+raw) ? clamp(+raw, min, max) : fallback;
+  }
+
+  #layout = () => {
+    const { width, height } = this.getBoundingClientRect();
+    this.#width = width;
+    this.#height = height;
+    this.#speed = this.#number('speed', 1, 0.4, 2);
+    // A 220-unit cell contains roughly 100 units of pet, with feet at y=145.
+    const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / 2.2, height / 2.2);
+    if (size > 0) {
+      this.#x = clamp(this.#x ?? width / 2, size * 1.1, width - size * 1.1);
+      this.#y = clamp(this.#y ?? height * 0.55, size * 0.95, height - size * 1.25);
+      const side = size * 2.2;
+      const pixels = Math.round(side * Math.min(this.ownerDocument.defaultView.devicePixelRatio, 3));
+      const canvas = this.#canvas;
+      if (pixels !== canvas.width || pixels !== canvas.height) {
+        canvas.width = canvas.height = pixels;
+        this.#drawn = null;
+      }
+      canvas.style.width = canvas.style.height = `${side}px`;
+      const hue = this.#number('hue', 0, -180, 180);
+      canvas.style.filter = hue ? `hue-rotate(${hue}deg)` : '';
+    }
+    this.#restart();
+  };
+
+  #stop() {
+    if (this.#frame != null) cancelAnimationFrame(this.#frame);
+    clearTimeout(this.#timer);
+    this.#frame = this.#timer = this.#last = null;
+  }
+
+  #restart = () => {
+    this.#stop();
+    if (!this.#listeners || !this.#sheet || !this.#size || !this.#visible || this.ownerDocument.hidden) return;
+    this.#tick(performance.now());
+  };
+
+  #request = () => {
+    if (this.#frame != null || !this.#listeners || !this.#visible || this.ownerDocument.hidden) return;
+    clearTimeout(this.#timer);
+    this.#frame = requestAnimationFrame(this.#tick);
+  };
+
+  #move(dt) {
+    const size = this.#size;
+    const dx = this.#target.x - this.#x;
+    const dy = this.#target.y - this.#y;
+    const distance = Math.hypot(dx, dy);
+    // Stop beside the pointer. Moving onto the pet should never push it away.
+    const fraction = Math.max(0, 1 - (size * 0.8 + 6) / Math.max(1, distance));
+    const tx = clamp(this.#x + dx * fraction, size * 1.1, this.#width - size * 1.1) - this.#x;
+    const ty = clamp(this.#y + dy * fraction, size * 0.95, this.#height - size * 1.25) - this.#y;
+    const travel = Math.hypot(tx, ty);
+    if (travel < 0.7) {
+      this.#vx = this.#vy = 0;
+      return 0;
+    }
+    const rate = Math.min(7, (360 + size * 3) / travel);
+    const blend = 1 - Math.exp(-12 * dt);
+    this.#vx += (tx * rate - this.#vx) * blend;
+    this.#vy += (ty * rate - this.#vy) * blend;
+    const stepX = clamp(this.#vx * dt, Math.min(0, tx), Math.max(0, tx));
+    const stepY = clamp(this.#vy * dt, Math.min(0, ty), Math.max(0, ty));
+    this.#x += stepX;
+    this.#y += stepY;
+    if (Math.abs(this.#vx) > 12) this.#direction = Math.sign(this.#vx);
+    const run = Math.hypot(this.#vx, this.#vy) > size * 2.8;
+    const strides = Math.hypot(stepX, stepY) / (size * (run ? 1.5 : 0.95));
+    this.#stride = (this.#stride + Math.min(strides, 4 * dt)) % 1;
+    return run ? 2 : 1;
+  }
+
+  #tick = now => {
+    this.#frame = null;
+    const paused = this.hasAttribute('paused');
+    const reduced = this.#reduced;
+    const elapsed = Math.max(0, (now - (this.#last ?? now)) / 1000);
+    this.#last = now;
+    if (!paused) this.#age += elapsed;
+    if (this.#action) {
+      const [, duration, cycles] = clips[this.#action];
+      if (this.#age >= duration * cycles) {
+        this.#age = 0;
+        this.#action = null;
+      }
+    }
+
+    const gait = !this.#action && !reduced && this.#target && this.#move(Math.min(elapsed, 0.05) * this.#speed);
+    if (gait) this.#age = 0;
+    const pose = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
+    const [row, duration, cycles] = clips[pose];
+    const phase = reduced ? (this.#action ? 0.5 : 0) : (this.#age % duration) / duration;
+    this.#draw(gait || row, Math.floor((gait ? this.#stride : phase) * 8), gait ? this.#direction : 1);
+    if (paused || (reduced && !Number.isFinite(cycles))) return;
+    if (gait) this.#request();
+    else {
+      const delay = reduced ? duration * cycles - this.#age : duration / 8;
+      this.#timer = setTimeout(this.#request, delay * 1000);
+    }
+  };
+
+  #draw(row, frame, direction) {
+    const x = this.#x - this.#size * 1.1;
+    const y = this.#y - this.#size * 0.95;
+    this.#canvas.style.transform = `translate3d(${x}px,${y}px,0) scaleX(${direction})`;
+    const index = row * 8 + frame;
+    if (index === this.#drawn) return;
+    this.#drawn = index;
+    const cell = this.#sheet.naturalWidth / 8;
+    const side = this.#canvas.width;
+    const context = this.#canvas.getContext('2d');
+    context.clearRect(0, 0, side, side);
+    context.drawImage(this.#sheet, frame * cell, row * cell, cell, cell, 0, 0, side, side);
+  }
+}
+
+if (globalThis.customElements && !customElements.get('moss-pet')) {
+  customElements.define('moss-pet', MossPet);
+}

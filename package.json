@@ -1,0 +1,39 @@
+{
+  "name": "@aryan-astra/moss-pet",
+  "version": "0.1.0",
+  "description": "A tiny, interactive pet for your site. 16 companions in Original and Anime styles.",
+  "type": "module",
+  "main": "./moss-pet.js",
+  "types": "./moss-pet.d.ts",
+  "exports": {
+    ".": {
+      "types": "./moss-pet.d.ts",
+      "default": "./moss-pet.js"
+    },
+    "./assets/*": "./assets/*"
+  },
+  "files": [
+    "moss-pet.js",
+    "moss-pet.d.ts",
+    "assets/*.webp"
+  ],
+  "sideEffects": [
+    "./moss-pet.js"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "homepage": "https://moss-web.pages.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aryan-astra/moss-npm-package.git"
+  },
+  "keywords": [
+    "web-component",
+    "cursor",
+    "desktop-pet",
+    "animation",
+    "mascot"
+  ],
+  "license": "MIT"
+}
