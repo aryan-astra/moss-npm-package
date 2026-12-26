@@ -192,7 +192,7 @@ export function createYarn(root, onTarget, onEvent) {
     launch();
   }
 
-  function step(dt, petX, petY) {
+  function step(dt, petX, petY, canBat = true) {
     if (paused || held || !(vx || vy) || dt <= 0) return;
     dt = min(.1, dt);
     age += dt;
@@ -206,7 +206,7 @@ export function createYarn(root, onTarget, onEvent) {
     vy *= damping * (y === ny ? 1 : -.76);
     const dx = x - petX, dy = y - petY;
     const distance = hypot(dx, dy);
-    if (!batted && age > .35 && distance < size * .8 + 6) {
+    if (canBat && !batted && age > .35 && distance < size * .8 + 6) {
       batted = true;
       const kick = min(460, size * 3.3);
       vx += distance > 1 ? kick * dx / distance : (x < width / 2 ? kick : -kick);

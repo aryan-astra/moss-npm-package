@@ -79,3 +79,10 @@ test('pausing during a drag releases the pointer and blocks throws until resumed
   yarn.destroy();
   assert.equal(yarn.active, false);
 });
+
+test('a pet holding a pose lets the ball roll past', () => {
+  const { yarn, targets, events } = stage();
+  yarn.toss();
+  for (let i = 0; i < 240; i++) yarn.step(1 / 60, ...targets.at(-1), false);
+  assert.deepEqual(events, ['throw', 'rest']);
+});

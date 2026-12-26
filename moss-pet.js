@@ -175,6 +175,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#model.reset();
     this.#stop();
     this.#canvas.hidden = true;
+    this.#toy?.setPaused(true);
     const pet = this.getAttribute('pet') ?? 'snorlax';
     const variant = this.getAttribute('variant') ?? 'original';
     const detail = { pet, variant, src: '' };
@@ -234,7 +235,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     view.addEventListener('blur', this.#release, options);
     scope.addEventListener('wheel', this.#wheel, options);
     // Click includes a completed tap. Never capture a touch or follow a scroll gesture.
-    scope.addEventListener('click', this.#point, options);
+    // Mobile WebKit only synthesizes taps on plain content with a listener in the body tree.
+    const tapScope = scope === view ? this.ownerDocument.body ?? scope : scope;
+    tapScope.addEventListener('click', this.#point, options);
     view.addEventListener('resize', this.#layout, options);
     this.ownerDocument.addEventListener('visibilitychange', this.#restart, options);
     this.#motion = view.matchMedia('(prefers-reduced-motion: reduce)');
@@ -340,12 +343,15 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
   #chase = (x, y) => {
     this.#target = { x, y };
-    this.#age = 0;
-    this.#action = null;
+    if (!this.#action) this.#age = 0;
     this.#request();
   };
 
   #toyEvent = event => {
+    if (event === 'grab' || event === 'throw') {
+      this.#action = null;
+      this.#age = 0;
+    }
     if (event === 'bat') {
       this.#side = this.#direction;
       this.#pose(0, true);
@@ -381,7 +387,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       this.#audio?.pause();
       this.#press = null;
     }
-    this.#toy?.setPaused(suspended || this.#reduced);
+    this.#toy?.setPaused(suspended || this.#reduced || (!this.#live && !this.#sheet));
     if ((!this.#live && !this.#sheet) || !this.#size || hidden) return;
     this.#tick(performance.now());
   };
@@ -438,7 +444,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     }
 
     const dt = paused || reduced ? 0 : Math.min(elapsed, .05);
-    if (this.#toy?.active) this.#toy.step(dt, this.#x, this.#y);
+    if (this.#toy?.active) this.#toy.step(dt, this.#x, this.#y, !this.#action);
     const gait = !paused && !this.#action && !reduced && this.#target && this.#move(dt * this.#speed);
     if (gait) this.#age = 0;
     const pose = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
