@@ -9,6 +9,57 @@ const smooth = (value, target, rate, dt) => target + (value - target) * exp(-rat
 const depth = .62;
 const drawingScale = size => 69 / (1.65 * max(1, size));
 
+// The spring is solved in CSS pixels. Distances for pacing are measured
+// in the rig's ground plane, including the path taken through a turn.
+export function pursue(body, target, size, width, height, dt, attacking) {
+  const left = .74 * size, top = .68 * size;
+  const right = width - left, bottom = height - .65 * size;
+  const tx = clamp(target.stopX, left, right), ty = clamp(target.stopY, top, bottom);
+  const { x, y, vx, vy } = body;
+  const dx = tx - x, dy = ty - y;
+  const units = drawingScale(size);
+  const remaining = hypot(dx, dy / depth) * units;
+  if (remaining < .05 && hypot(vx, vy) * units < 1) {
+    Object.assign(body, { x: tx, y: ty, vx: 0, vy: 0 });
+    return 0;
+  }
+
+  // Limit the driving force at a gallop. For a large warp, let the lead
+  // grow with the gap, so even a tiny pet can catch up on a wide screen.
+  const rate = attacking ? 34 : 26;
+  const cruise = attacking ? 480 : 238;
+  const boost = attacking ? 9 : 4;
+  const limit = cruise + boost * max(0, remaining - 40);
+  let nx, ny, speedX, speedY;
+  if (rate * remaining > 2 * limit) {
+    // Sample the remaining gap halfway through the step. Integrating the
+    // speed response avoids an extra frame of lag on slower displays.
+    const mx = dx - vx * dt / 2, my = dy - vy * dt / 2;
+    const middle = max(.01, hypot(mx, my / depth) * units);
+    const scale = (cruise + boost * max(0, middle - 40)) / middle;
+    const ux = mx * scale, uy = my * scale;
+    const decay = exp(-2 * rate * dt);
+    const drift = (1 - decay) / (2 * rate);
+    nx = x + ux * dt + (vx - ux) * drift;
+    ny = y + uy * dt + (vy - uy) * drift;
+    speedX = ux + (vx - ux) * decay;
+    speedY = uy + (vy - uy) * decay;
+  } else {
+    // Close approaches use an exact critically damped solution.
+    const decay = exp(-rate * dt);
+    const cx = (vx - rate * dx) * dt, cy = (vy - rate * dy) * dt;
+    nx = tx + (cx - dx) * decay;
+    ny = ty + (cy - dy) * decay;
+    speedX = (vx - rate * cx) * decay;
+    speedY = (vy - rate * cy) * decay;
+  }
+  body.x = clamp(nx, left, right);
+  body.y = clamp(ny, top, bottom);
+  body.vx = nx === body.x ? speedX : 0;
+  body.vy = ny === body.y ? speedY : 0;
+  return hypot(body.x - x, (body.y - y) / depth) * units;
+}
+
 export function createMotion() {
   const pose = {};
   const repeats = [];
@@ -60,6 +111,8 @@ export function createMotion() {
     const waving = action === 'wave';
     const rolling = action === 'roll';
     const jumping = action === 'jump';
+    const speaking = action === 'speak';
+    const busy = action === 'busy';
     const beat = tau * age / 1.05;
     const distance = hypot(dx, dy);
     const watching = !action && !sleeping && distance > 1;
@@ -116,7 +169,7 @@ export function createMotion() {
     if (dt) turn = smooth(turn, delta / dt, 14, dt);
     pose.turn = clamp(turn / 15, -1, 1);
     const reach = max(distance, size * .35);
-    const lookX = watching ? dx / reach : cos(pose.facing);
+    const lookX = busy ? .6 * sin(age * 4.5) : watching ? dx / reach : cos(pose.facing);
     const lookY = watching ? dy / reach : sin(pose.facing);
     pose.gazeX = smooth(pose.gazeX, lookX * (.65 + pose.travel * .35), 22, dt);
     pose.gazeY = smooth(pose.gazeY, lookY * .35, 22, dt);
@@ -124,6 +177,7 @@ export function createMotion() {
     pose.tilt += .16 * (pose.side || cos(pose.facing)) * (pose.attack - pose.lift);
     if (dancing) pose.tilt += .18 * cos(beat);
     if (waving) pose.tilt += .13 * sin(age * 9);
+    if (speaking) pose.tilt += .17 * sin(PI * age);
 
     const travel = dancing ? 1 : moving ? min(1, velocity / 16) : 0;
     pose.travel = smooth(pose.travel, travel, travel ? 20 : 17, dt);
@@ -154,6 +208,7 @@ export function createMotion() {
     pose.jump = jumping ? 4 * flight * (1 - flight) : 0;
     const compression = age < .1 ? age / .1 : (age - .46) / .12;
     pose.squash = jumping ? .14 * sin(PI * clamp(compression, 0, 1)) : 0;
+    if (speaking) pose.squash = .075 * sin(PI * 4 * age) * sin(PI * age);
 
     pose.sleep = smooth(pose.sleep, sleeping ? 1 : 0, 6, dt);
     const stretch = !action && !moving && !pressed && !dragging && age > 12 && age < 13.3;

@@ -1,4 +1,4 @@
-import { createMotion } from './art/motion.js';
+import { createMotion, pursue } from './art/motion.js';
 import { createPainter } from './art/paint.js';
 import { createYarn } from './art/yarn.js';
 
@@ -8,7 +8,7 @@ import { petNames } from './art/companions.js';
 // cadence, independent of the pose duration and pointer sampling frequency.
 const clips = {
   roll: .65, idle: Infinity, pat: 1.2, wave: 1.45, sleep: Infinity,
-  dizzy: 2.5, dance: 3.15,
+  dizzy: 2.5, dance: 3.15, jump: .58, speak: 1, busy: Infinity,
 };
 const controls = 'a[href],button,input,textarea,select,label,summary,[contenteditable],[role=button],[role=link]';
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
@@ -41,15 +41,13 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #height = 0;
   #size = 80;
   #speed = 1;
-  #x;
-  #y;
-  #vx = 0;
-  #vy = 0;
+  #body = { x: 0, y: 0, vx: 0, vy: 0 };
   #direction = 1;
   #target;
   #rub;
   #action;
   #age = 0;
+  #sleeping = false;
 
   constructor() {
     super();
@@ -106,11 +104,15 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
 
   toss() { this.#toy?.toss(); }
 
+  get sleeping() { return this.#sleeping; }
+
   home() {
     this.#toy?.park();
     this.#target = null;
     this.#press = null;
-    this.#vx = this.#vy = 0;
+    this.#body.vx = this.#body.vy = 0;
+    this.#direction = this.#side = 1;
+    this.#rub = null;
     this.#model.reset();
     this.follow();
     this.#layout();
@@ -124,9 +126,10 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
       throw new RangeError(`Unknown Moss action: ${String(action)}`);
     }
     this.#action = action;
+    if (action === 'roll' && !this.#side) this.#side = this.#direction;
     this.#sound(action === 'dance' || action === 'roll' || action === 'dizzy' ? 'roll' :
       action === 'wave' || action === 'pat' ? 'voice' : null);
-    this.#age = this.#vx = this.#vy = 0;
+    this.#age = this.#body.vx = this.#body.vy = 0;
     this.#rub = this.#press = null;
     this.#restart();
     this.#emit('moss-action', { action });
@@ -199,8 +202,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.ownerDocument.addEventListener('visibilitychange', this.#restart, options);
     this.#motion = view.matchMedia('(prefers-reduced-motion: reduce)');
     this.#motion.addEventListener('change', this.#restart, options);
-    this.#target = this.#press = this.#rub = this.#x = this.#y = null;
-    this.#vx = this.#vy = 0;
+    this.#target = this.#press = this.#rub = null;
+    this.#skipClick = false;
+    this.#body.vx = this.#body.vy = 0;
   }
 
   get #reduced() {
@@ -235,13 +239,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     if (!click && !down && !event.buttons) this.#release(event);
     if (event.composedPath().some(el => el.matches?.(controls))) return;
     const bounds = this.getBoundingClientRect();
-    const x = event.clientX - bounds.left;
-    const y = event.clientY - bounds.top;
-    if (x < 0 || y < 0 || x > bounds.width || y > bounds.height) return;
+    if (!bounds.width || !bounds.height) return;
+    const x = (event.clientX - bounds.left) * this.#width / bounds.width;
+    const y = (event.clientY - bounds.top) * this.#height / bounds.height;
+    if (x < 0 || y < 0 || x > this.#width || y > this.#height) return;
 
     // The resting cursor is half a body length away. Only a direct click
     // on the head or torso pets it, so a normal click can still reach out.
-    const near = Math.hypot((x - this.#x) / .32, (y - this.#y) / .4) < this.#size;
+    const near = Math.hypot((x - this.#body.x) / .32, (y - this.#body.y) / .4) < this.#size;
     if (click && near) return this.play('pat');
     if (this.#reduced || this.#toy?.active) return;
     if (down) {
@@ -290,7 +295,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   }
 
   #layout = () => {
-    const { width, height } = this.getBoundingClientRect();
+    const width = this.clientWidth, height = this.clientHeight;
     this.#width = width;
     this.#height = height;
     this.#speed = this.#number('speed', 1, 0.4, 2);
@@ -306,8 +311,8 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     }
     if (size > 0) {
       const parked = !this.#target;
-      this.#x = clamp(parked ? width / 2 : this.#x, size * .74, width - size * .74);
-      this.#y = clamp(parked ? homeY : this.#y, size * .68, height - size * .65);
+      this.#body.x = clamp(parked ? width / 2 : this.#body.x, size * .74, width - size * .74);
+      this.#body.y = clamp(parked ? homeY : this.#body.y, size * .68, height - size * .65);
       const side = size * extent;
       const ratio = clamp(this.ownerDocument.defaultView.devicePixelRatio, 2, 3);
       const pixels = Math.max(1, Math.round(side * ratio));
@@ -325,7 +330,7 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
   #chase = (x, y) => {
     // Anchor the stopping point on input, not on each animation frame.
     // Approaching the face must never shove the pet backwards.
-    const dx = x - this.#x, dy = y - this.#y;
+    const dx = x - this.#body.x, dy = y - this.#body.y;
     const gap = this.#size * (this.#toy?.active ? .56 : .5);
     const offset = Math.min(1, gap / Math.max(1, Math.hypot(dx, dy)));
     this.#target = { x, y, stopX: x - dx * offset, stopY: y - dy * offset };
@@ -344,13 +349,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#emit('moss-yarn', { event });
   };
 
-  #pose(dt) {
-    const dx = (this.#target?.x ?? this.#x) - this.#x;
-    const dy = (this.#target?.y ?? this.#y) - this.#y;
+  #pose(dt, distance = 0) {
+    const { x, y, vx, vy } = this.#body;
+    const dx = (this.#target?.x ?? x) - x;
+    const dy = (this.#target?.y ?? y) - y;
     const dragging = !!this.#press?.dragging;
     const pressed = dragging || (!!this.#press && !this.#press.pat);
     this.#model.step(dt, {
-      vx: this.#vx * this.#speed, vy: this.#vy * this.#speed, dx, dy, size: this.#size, speed: this.#speed,
+      vx: vx * this.#speed, vy: vy * this.#speed, dx, dy, distance, size: this.#size, speed: this.#speed,
       action: this.#action, age: this.#age, pressed, dragging, side: this.#side,
     });
   }
@@ -379,53 +385,37 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     this.#frame = requestAnimationFrame(this.#tick);
   };
 
-  #move(dt) {
-    const size = this.#size;
-    const tx = clamp(this.#target.stopX, size * .74, this.#width - size * .74);
-    const ty = clamp(this.#target.stopY, size * .68, this.#height - size * .65);
-    const dx = this.#x - tx, dy = this.#y - ty;
-    if (Math.hypot(dx, dy) < .1 && Math.hypot(this.#vx, this.#vy) < 2) {
-      this.#x = tx;
-      this.#y = ty;
-      this.#vx = this.#vy = 0;
-      return false;
+  #advance(dt) {
+    this.#age += dt;
+    if (this.#action && this.#age >= clips[this.#action]) {
+      this.#age -= clips[this.#action];
+      this.#action = null;
     }
-    // Exact critically damped step. Preserve momentum across reversals and
-    // settle at the same point regardless of the display refresh rate.
-    const rate = this.#model.attacking ? 31 : 18;
-    const decay = Math.exp(-rate * dt);
-    const cx = (this.#vx + rate * dx) * dt;
-    const cy = (this.#vy + rate * dy) * dt;
-    const x = tx + (dx + cx) * decay;
-    const y = ty + (dy + cy) * decay;
-    this.#x = clamp(x, size * .74, this.#width - size * .74);
-    this.#y = clamp(y, size * .68, this.#height - size * .65);
-    this.#vx = x === this.#x ? (this.#vx - rate * cx) * decay : 0;
-    this.#vy = y === this.#y ? (this.#vy - rate * cy) * decay : 0;
-    if (Math.abs(this.#vx) > 12) this.#direction = Math.sign(this.#vx);
-    return true;
+    const distance = dt && !this.#action && this.#target
+      ? pursue(this.#body, this.#target, this.#size, this.#width, this.#height,
+        dt * this.#speed, this.#model.attacking)
+      : 0;
+    if (distance) {
+      this.#age = 0;
+      if (Math.abs(this.#body.vx) > 12) this.#direction = Math.sign(this.#body.vx);
+    }
+    this.#pose(dt, distance);
   }
 
   #tick = now => {
     this.#frame = null;
     const paused = this.hasAttribute('paused');
     const reduced = this.#reduced;
-    const elapsed = Math.max(0, (now - (this.#last ?? now)) / 1000);
+    const elapsed = paused ? 0 : Math.max(0, (now - (this.#last ?? now)) / 1000);
     this.#last = now;
-    if (!paused) this.#age += elapsed;
-    if (this.#action) {
-      if (this.#age >= clips[this.#action]) {
-        this.#age = 0;
-        this.#action = null;
-      }
-    }
-
-    const dt = paused || reduced ? 0 : Math.min(elapsed, .05);
-    if (this.#toy?.active) this.#toy.step(dt, this.#x, this.#y, !this.#action);
-    const gait = !paused && !this.#action && !reduced && this.#target && this.#move(dt * this.#speed);
-    if (gait) this.#age = 0;
-    const action = this.#action ?? (this.#age >= 15 ? 'sleep' : 'idle');
-    const duration = clips[action];
+    // Keep gesture clocks in real time, but don't simulate an entire stalled
+    // frame. Use short steps to sample braking and contact even at 30 Hz.
+    const dt = reduced ? 0 : Math.min(elapsed, .1);
+    this.#age += elapsed - dt;
+    if (this.#toy?.active) this.#toy.step(dt, this.#body.x, this.#body.y, !this.#action);
+    const steps = Math.max(1, Math.ceil(dt * 120));
+    for (let i = 0; i < steps; i++) this.#advance(dt / steps);
+    const duration = clips[this.#action ?? 'idle'];
     if (reduced) {
       this.#model.reset();
       if (this.#action) {
@@ -433,14 +423,22 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
         this.#age = Number.isFinite(duration) ? duration / 2 : 0;
         this.#pose(0);
         this.#age = age;
-        if (action === 'sleep') this.#model.pose.sleep = 1;
+        if (this.#action === 'sleep') this.#model.pose.sleep = 1;
       }
-    } else this.#pose(dt);
+    }
 
     const inset = this.#size * .825;
     const pose = this.#model.pose;
-    const hit = this.#painter(this.#live.pet, pose, this.#live.variant);
-    let x = this.#x, y = this.#y;
+    let { x, y } = this.#body;
+    const rise = reduced ? 0 : pose.jump * Math.min(.4 * this.#size, y - .68 * this.#size);
+    y -= rise;
+    // During flight only, leave room below the jumping pet for its shadow.
+    const canvasHeight = Math.ceil(this.#canvas.width * (rise ? 1.2 : 1));
+    if (this.#canvas.height !== canvasHeight) {
+      this.#canvas.height = canvasHeight;
+      this.#canvas.style.height = (2 * inset * canvasHeight / this.#canvas.width) + 'px';
+    }
+    const hit = this.#painter(this.#live.pet, pose, this.#live.variant, rise * 69 / (2 * inset));
     if (hit && !reduced) {
       // A small follow-through closes the gap on high swats without
       // stretching a limb. Never move the logical target or chase the hand.
@@ -452,9 +450,14 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     }
     this.#canvas.style.transform = `translate3d(${x - inset}px,${y - inset}px,0)`;
 
+    const sleeping = pose.action === 'sleep';
+    if (sleeping !== this.#sleeping) {
+      this.#sleeping = sleeping;
+      this.#emit('moss-sleep', { sleeping });
+    }
     if (paused || (reduced && !Number.isFinite(duration))) return;
-    if (gait || this.#toy?.active || (!reduced &&
-        (this.#press || this.#model.attacking || this.#age < 1 || Number.isFinite(duration)))) this.#request();
+    if (!reduced && (this.#toy?.active || this.#press || this.#model.attacking ||
+        this.#age < 1 || Number.isFinite(duration))) this.#request();
     else {
       const delay = reduced ? duration - this.#age : 1 / 30;
       this.#timer = setTimeout(this.#request, delay * 1000);

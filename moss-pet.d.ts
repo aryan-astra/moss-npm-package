@@ -1,19 +1,26 @@
 export type MossPetName =
   | 'ducky' | 'midnight' | 'snorlax' | 'moss' | 'pip' | 'lark' | 'inky' | 'clover' | 'puck' | 'waffle'
-  | 'maple' | 'ember' | 'boba' | 'soot' | 'skipper' | 'ayush' | 'pipkin' | 'bramble';
+  | 'maple' | 'ember' | 'boba' | 'soot' | 'skipper' | 'ayush' | 'pipkin' | 'bramble'
+  | 'tiger' | 'lion' | 'wolf' | 'capybara' | 'persian' | 'sphynx' | 'bengal' | 'ragdoll'
+  | 'munchkin' | 'shorthair' | 'bobtail' | 'fold' | 'spitz' | 'collie' | 'terrier' | 'hermit'
+  | 'frog' | 'axolotl' | 'pug' | 'dachshund' | 'retriever' | 'hamster';
 export type MossVariant = 'original' | 'anime';
-export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle' | 'roll';
+export type MossAction = 'wave' | 'pat' | 'dizzy' | 'dance' | 'sleep' | 'idle' | 'roll'
+  | 'jump' | 'speak' | 'busy';
 
 export interface MossPetEventMap extends HTMLElementEventMap {
   'moss-ready': CustomEvent<{ pet: MossPetName; variant: MossVariant; src: string }>;
   'moss-error': CustomEvent<{ pet: string; variant: string; src: string; message: string }>;
   'moss-yarn': CustomEvent<{ event: 'grab' | 'throw' | 'bat' | 'rest' }>;
   'moss-action': CustomEvent<{ action: MossAction }>;
+  'moss-sleep': CustomEvent<{ sleeping: boolean }>;
 }
 
 export class MossPet extends HTMLElement {
   static readonly observedAttributes: readonly string[];
-  /** Play a gesture. Sleep and idle stay in effect until follow() or another action. */
+  /** Whether the pet is asleep, including automatic naps. */
+  readonly sleeping: boolean;
+  /** Play a gesture. Sleep, idle and busy stay in effect until follow() or another action. */
   play(action: MossAction): void;
   /** Clear the current action and follow the pointer again. */
   follow(): void;

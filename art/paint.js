@@ -26,6 +26,30 @@ function reaction(c, p) {
       c.lineWidth = 1.45;
       c.stroke();
     }
+  } else if (p.action === 'busy' || p.action === 'speak') {
+    const talking = p.action === 'speak';
+    c.fillStyle = '#6683ee';
+    c.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const wave = .5 + .5 * sin(7 * p.time - i * 1.3);
+      c.beginPath();
+      if (talking) {
+        const side = cos(p.facing) < 0 ? -1 : 1;
+        const angle = (i - 1) * .59;
+        const r = 6 + wave * 3;
+        c.moveTo(side * (16 + 3 * cos(angle)), -31 + 3 * sin(angle));
+        c.lineTo(side * (16 + r * cos(angle)), -31 + r * sin(angle));
+        c.strokeStyle = rim;
+        c.lineWidth = 4;
+        c.stroke();
+        c.strokeStyle = '#ec9853';
+        c.lineWidth = 1.4;
+      } else {
+        c.arc((i - 1) * 5, -42 - 1.7 * wave, 1.2 + .5 * wave, 0, tau);
+        c.fill();
+      }
+      c.stroke();
+    }
   } else if (p.purr || p.dizzy > .3) {
     c.fillStyle = p.purr ? '#ff729e' : '#ffbf35';
     c.lineWidth = 1.45;
@@ -54,28 +78,51 @@ export function createPainter(canvas) {
   // Measure the same painted contact used by the desktop. Transforming
   // the fingertip here includes any local bend, rotation or projection.
   let contact;
-  sprite.anchor = (kind, x, y) => {
-    if (kind !== 'paw' || !contact) return;
+  const footprints = [];
+  sprite.anchor = (kind, x, y, weight) => {
+    const foot = kind === 'foot' && weight > 0;
+    if (!foot && (kind !== 'paw' || !contact)) return;
     const m = sprite.getTransform();
-    contact.x += m.a * x + m.c * y + m.e;
-    contact.y += m.b * x + m.d * y + m.f;
+    const px = m.a * x + m.c * y + m.e, py = m.b * x + m.d * y + m.f;
+    if (foot) {
+      footprints.push(px, py, weight);
+      return;
+    }
+    contact.x += px;
+    contact.y += py;
     contact.count++;
   };
 
-  return (pet, p, variant) => {
+  function shadow(x, y, rx, ry, opacity) {
+    c.save();
+    c.translate(x, y);
+    c.scale(rx, ry);
+    c.globalAlpha = opacity;
+    const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    shade.addColorStop(0, '#151522');
+    shade.addColorStop(1, '#15152200');
+    c.fillStyle = shade;
+    c.fillRect(-1, -1, 2, 2);
+    c.restore();
+  }
+
+  return (pet, p, variant, rise = 0) => {
+    footprints.length = 0;
     contact = p.attack > 0 ? { x: 0, y: 0, count: 0 } : null;
     const { width, height } = canvas;
     if (!width || !height) return;
-    if (stamp.width !== width || stamp.height !== height) {
+    const artHeight = rise > 0 ? width : height;
+    if (stamp.width !== width || stamp.height !== artHeight) {
       stamp.width = width;
-      stamp.height = height;
+      stamp.height = artHeight;
     }
-    const scale = min(width, height) / frame;
-    const center = width / 2, feet = height / 2 + frame * .3 * scale;
-    sprite.clearRect(0, 0, width, height);
+    const scale = min(width, artHeight) / frame;
+    const center = width / 2, feet = artHeight / 2 + frame * .3 * scale;
+    sprite.clearRect(0, 0, width, artHeight);
     sprite.save();
     sprite.translate(center, feet);
-    sprite.scale(scale, scale);
+    const squash = p.squash || 0;
+    sprite.scale(scale * (1 + .5 * squash), scale * (1 - squash));
     drawCompanion(sprite, p, pet, variant);
     sprite.restore();
 
@@ -97,13 +144,14 @@ export function createPainter(canvas) {
     c.scale(scale, scale);
     c.save();
     c.globalCompositeOperation = 'destination-over';
-    c.translate(0, 1);
-    c.scale(17, 4);
-    const shade = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    shade.addColorStop(0, '#0006');
-    shade.addColorStop(1, '#0000');
-    c.fillStyle = shade;
-    c.fillRect(-1, -1, 2, 2);
+    const air = p.jump || 0;
+    shadow(0, 1 + rise, 17 - 4 * air, 4 - air, .33 - .18 * air);
+    if (!p.spin && !p.dizzy && !rise) {
+      for (let i = 0; i < footprints.length; i += 3) {
+        shadow((footprints[i] - center) / scale, (footprints[i + 1] - feet) / scale,
+          4.4, 1.3, .24 * min(1, footprints[i + 2]));
+      }
+    }
     c.restore();
     reaction(c, p);
     c.restore();
