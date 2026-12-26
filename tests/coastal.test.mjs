@@ -81,3 +81,12 @@ test('flight opens the wings, clears the feet and cycles without a reset at the 
     assert.ok(Math.abs(high.paw[0].y - next.paw[0].y) < 1e-8, id);
   }
 });
+
+test('a fading grip releases the wings before the next wind-up', () => {
+  for (const id of birds) {
+    const pose = { facing: -.77, paw: 1, side: 1, attack: 0, aimX: 18, aimY: -4 };
+    const [clean] = frame(id, pose).paw;
+    const [released] = frame(id, { ...pose, drag: .0001 }).paw;
+    assert.ok(Math.hypot(clean.x - released.x, clean.y - released.y) < .001, id);
+  }
+});

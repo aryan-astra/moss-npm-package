@@ -460,7 +460,8 @@ function head(c, p, coat, iris, yaw, sway) {
 export function drawPond(c, p, eyes, pet) {
   const coat = coats[pet];
   const penguin = pet === 'puck', chick = pet === 'waffle';
-  const { time, travel, sprint, sleep, drag, stretch, gazeX, gazeY } = p;
+  const { time, travel, sprint, sleep, stretch, gazeX, gazeY } = p;
+  const drag = p.drag > .01 ? p.drag : 0;
   const show = p.action === 'wave' || p.action === 'dance';
   const point = (p.aimX ?? 0) ** 2 + (p.aimY ?? 0) ** 2 > .01 || p.attack > 0;
   const lead = p.side || (point && p.aimX < 0 ? -1 : 1);

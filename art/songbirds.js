@@ -288,7 +288,8 @@ function head(c, colors, p, iris, yaw, flick, sing) {
 export function drawSongbird(c, p, iris, pet) {
   const canary = pet === 'ayush';
   const colors = canary ? ayush : iris ? sky : lark;
-  const { time, stride, travel, sleep, stretch, drag, purr, curl, aimX = 0, aimY = 0 } = p;
+  const { time, stride, travel, sleep, stretch, purr, curl, aimX = 0, aimY = 0 } = p;
+  const drag = p.drag > .01 ? p.drag : 0;
   const x = cos(p.facing), z = sin(p.facing);
   const rest = max(sleep, curl);
   const sit = p.sit * (1 - stretch) * (1 - rest);

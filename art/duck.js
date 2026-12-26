@@ -249,7 +249,9 @@ function head(c, p, x, z, sway, iris) {
 }
 
 export function drawDuck(c, p, iris) {
-  const { time, gazeX, gazeY, facing, drag, sprint, stretch } = p;
+  const { time, gazeX, gazeY, facing, sprint, stretch } = p;
+  // Drag decays exponentially. End the grip before the next sword draw.
+  const drag = p.drag > .01 ? p.drag : 0;
   const show = p.action === 'wave' || p.action === 'dance';
   const attack = show || p.jump || p.climb ? 0 : max(p.paw, drag);
   const hit = attack ? max(drag, p.attack ?? attack) : 0;
