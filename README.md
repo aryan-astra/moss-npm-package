@@ -20,14 +20,16 @@ The module loads one transparent WebP sheet for the selected pet and style. It m
 This preview is installable from GitHub. The scoped name below is the module's import name. There is no dependency on a public npm registry release.
 
 ```sh
-npm install https://codeload.github.com/aryan-astra/moss-npm-package/tar.gz/refs/heads/main
+npm install --allow-remote=root https://codeload.github.com/aryan-astra/moss-npm-package/tar.gz/refs/heads/main
 ```
 
 ```js
 import '@aryan-astra/moss-pet';
 ```
 
-When bundling, copy the package's `assets` directory to a public folder and set `asset-base="/moss/assets/"`. Alternatively, serve `moss-pet.js` and its sibling `assets/` intact. For repeatable deployments use your lockfile or replace `refs/heads/main` in the install URL with the desired commit ID. Importing on the server does not register a browser element. Only load one version in a document.
+The command uses npm 12's per-command opt-in for a direct tarball dependency. On earlier versions omit `--allow-remote=root`. For repeatable deployments use your lockfile or replace `refs/heads/main` in the install URL with a commit ID.
+
+When bundling, copy the package's `assets` directory to a public folder and set `asset-base="/moss/assets/"`. Alternatively, serve `moss-pet.js` and its sibling `assets/` intact. Importing on the server does not register a browser element. Only load one version in a document.
 
 ## Confine the pet to a container
 
