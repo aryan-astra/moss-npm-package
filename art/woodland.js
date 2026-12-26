@@ -1,4 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
+import { luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
 
 const { PI, sin, cos, min, max, sqrt } = Math;
@@ -7,6 +8,7 @@ const sides = [-1, 1];
 const ink = '#40222b';
 const cream = '#fff0d6';
 const rosy = '#ffaca0';
+const bramble = '#a25b36';
 const unit = n => min(1, max(0, n));
 
 function fill(c, color, line = .91) {
@@ -82,7 +84,13 @@ function tail(c, p, x, z, center, y, tuck) {
 
 // Rounded roots and individually springing points keep the silhouette soft.
 // The inner rows trail the outside row as Bramble curls into a ball.
-function quills(c, p, x, bob, tuck) {
+function quills(c, p, x, bob, tuck, base) {
+  // Resolve the palette once for all three rows of spines.
+  const coat = p.look?.coatColor;
+  const warm = tint('#ab653a', coat, bramble);
+  const cool = tint('#975237', coat, bramble);
+  const dark = tint('#85472e', coat, bramble);
+  const glint = tint('#e4995d', coat, bramble);
   const ripple = .09 * sin(p.time * 3) + .14 * bob + .22 * p.purr + .15 * p.paw;
   const point = (angle, r) => [sin(angle) * r, -cos(angle) * r];
   const lean = (.082 + .047 * p.sprint) * x - .06 * ripple + .06 * (p.turn || 0);
@@ -97,7 +105,7 @@ function quills(c, p, x, bob, tuck) {
     c.quadraticCurveTo(...point(a - .08, 15.9), ...point(a - lean, tip(a)));
     c.quadraticCurveTo(...point(a + .17, 16), ...point(a + step / 2, 14.4));
   }
-  fill(c, '#754330');
+  fill(c, base);
   for (let row = 0; row < 3; row++) {
     const count = 18 - row * 5;
     for (let i = 0; i < count; i++) {
@@ -112,22 +120,23 @@ function quills(c, p, x, bob, tuck) {
       c.quadraticCurveTo(-2.9, 2.3, -2.1, 4.72);
       c.quadraticCurveTo(.2, 6.74, 2.82, 4.12);
       c.quadraticCurveTo(2, .73, 0, 0);
-      fill(c, cos(a) > -.3 ? (i % 2 ? '#ab653a' : '#975237') : '#85472e', 0);
+      fill(c, cos(a) > -.3 ? (i % 2 ? warm : cool) : dark, 0);
       c.beginPath();
       c.moveTo(0, .15);
       c.quadraticCurveTo(-.88, 1.1, -1.14, 2.45);
       c.lineTo(.85, 1.64);
-      fill(c, '#e4995d', 0);
+      fill(c, glint, 0);
       c.restore();
     }
   }
   for (const s of sides) {
-    oval(c, 1.87 * s, 1.33 * s, 1.46, 2.26, '#9b5839', 0, -.64 * s);
-    oval(c, 1.94 * s, 1.33 * s - .89, .62, .97, '#d88c57', 0, -.64 * s);
+    oval(c, 1.87 * s, 1.33 * s, 1.46, 2.26, tint('#9b5839', coat, bramble), 0, -.64 * s);
+    oval(c, 1.94 * s, 1.33 * s - .89, .62, .97, tint('#d88c57', coat, bramble), 0, -.64 * s);
   }
 }
 
 function ears(c, p, mouse, x, z, fur, anime, sway, tuck) {
+  const { earColor, earSize = 1 } = p.look || {};
   for (const s of sides) {
     const twitch = max(0, cos(2.34 * p.time + s * .56)) ** 28;
     const flop = tuck + .57 * twitch + .2 * sway + .39 * p.purr
@@ -136,6 +145,7 @@ function ears(c, p, mouse, x, z, fur, anime, sway, tuck) {
     const earY = (mouse ? -8.12 : -6.68) + 1.66 * s * x + 2.63 * flop;
     c.save();
     c.translate(earX, earY);
+    if (earSize !== 1) c.scale(earSize, earSize);
     if (!mouse) {
       const visible = 1 - max(0, x * s) ** 8;
       if (visible < .01) {
@@ -147,7 +157,7 @@ function ears(c, p, mouse, x, z, fur, anime, sway, tuck) {
     c.rotate(s * (.44 + .44 * flop) - .12 * sway);
     const w = (mouse ? 7.33 : 3.64) * (1 - .26 * x * x);
     const h = (mouse ? 8.35 : 4.05) - .84 * tuck;
-    oval(c, 0, 0, w, h, fur);
+    oval(c, 0, 0, w, h, earColor || fur);
     const pink = unit(.68 + 1.28 * z - .28 * s * x);
     if (pink > .055) {
       oval(c, .18 * w * x, .18, w * .75 * pink, h * .75, mouse ? '#e98782' : '#da805c', .48);
@@ -171,6 +181,10 @@ function eye(c, p, iris, mouse, s, angle) {
   c.translate(8.92 * cos(angle), .52 - depth + p.gazeY * .75);
   c.scale(sqrt(depth), 1);
   oval(c, s * 1.1, 2.65, 1.59 + .85 * p.purr, .84, iris ? '#ff8d9a' : '#f29783', 0);
+  const { eyeColor, eyeSize = 1, coatColor } = p.look || {};
+  if (eyeSize !== 1) c.scale(eyeSize, eyeSize);
+  const lowContrast = mouse && coatColor && luma(coatColor) < 60;
+  if (lowContrast) c.strokeStyle = cream;
   if (closed > .66) {
     const bend = p.purr > .16 || p.stretch > .6 ? -2.57 : 1.71;
     arc(c, -1.77, 0, 0, bend, 1.77, 0, .91);
@@ -184,7 +198,11 @@ function eye(c, p, iris, mouse, s, angle) {
       c.scale(2.32, 2.7);
       iris(c, p, mouse ? '#f18355' : '#8fcd4c');
     } else {
-      oval(c, 0, 0, 1.81, 2.02, '#271b24', 0);
+      if (lowContrast) oval(c, 0, 0, 2.19, 2.42, cream, 0);
+      if (eyeColor) {
+        oval(c, 0, 0, 1.88, 2.07, eyeColor, .41);
+        oval(c, .11 * p.gazeX, -.19, .95, 1.28, '#271b24', 0);
+      } else oval(c, 0, 0, 1.81, 2.02, '#271b24', 0);
       oval(c, -.44, -.78, .65, .65, '#fff', 0);
       oval(c, .68, .7, .32, .29, cream, 0);
     }
@@ -248,7 +266,8 @@ function face(c, p, iris, mouse, fur, yaw, sway, tuck) {
   c.moveTo(-10.57, 2.58);
   c.bezierCurveTo(-10.37, 10.57, 10.37, 10.57, 10.57, 2.58);
   c.bezierCurveTo(8.65, 8.21, -8.65, 8.21, -10.57, 2.58);
-  fill(c, mouse ? (iris ? '#c37267' : '#ac684c') : '#efb66e', 0);
+  const natural = iris ? '#dc937a' : '#c78961';
+  fill(c, mouse ? tint(iris ? '#c37267' : '#ac684c', p.look?.coatColor, natural) : '#efb66e', 0);
   const phi = yaw + Math.atan2(x, z) * (mouse ? .16 : .44);
   const turn = cos(phi), front = sin(phi);
   if (mouse) {
@@ -257,7 +276,7 @@ function face(c, p, iris, mouse, fur, yaw, sway, tuck) {
     c.quadraticCurveTo(-1 - x, -10, 2.42 - x, -8.4);
     c.quadraticCurveTo(1 - x, -8.38, .72 - x, -6.45);
     c.quadraticCurveTo(-.34 - x, -7.18, -.41 - x, -7.77);
-    fill(c, '#f6ba8e', 0);
+    fill(c, tint('#f6ba8e', p.look?.coatColor, natural), 0);
   } else if (iris) {
     c.save();
     c.translate(6.67 - 3 * turn, -7.7);
@@ -313,7 +332,7 @@ export function drawWoodland(c, p, eyes, pet) {
   const mouse = pet === 'pipkin';
   const { time, facing, travel, sprint, paw, sit, drag, stretch, sleep, curl, climb = 0, lift = 0 } = p;
   const { push = 0, turn = 0, jump = 0, strideDistance = 24 + 24 * sprint } = p;
-  const fur = mouse ? (eyes ? '#dc937a' : '#c78961') : '#a25b36';
+  const fur = p.look?.coatColor || (mouse ? (eyes ? '#dc937a' : '#c78961') : bramble);
   const pad = mouse ? '#ffa690' : '#c9794b';
   const x = cos(facing), z = sin(facing);
   const tuck = max(sleep, curl);
@@ -385,12 +404,13 @@ export function drawWoodland(c, p, eyes, pet) {
   }
 
   if (!mouse) {
-    oval(c, center, belly, 9.02, 9.52 - sit - sleep * 2.52 - 1.67 * curl, '#754330');
+    const base = tint('#754330', p.look?.coatColor, bramble);
+    oval(c, center, belly, 9.02, 9.52 - sit - sleep * 2.52 - 1.67 * curl, base);
     c.save();
     c.translate(center - x * 1.32, headY + 1.1 - 4.86 * sleep);
     c.rotate(.4 * tilt);
     c.scale(1 + .069 * sprint, .965 - .15 * sleep);
-    quills(c, p, x, bob, tuck);
+    quills(c, p, x, bob, tuck, base);
     c.restore();
   }
   c.save();

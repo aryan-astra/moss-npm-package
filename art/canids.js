@@ -1,5 +1,6 @@
 import { hasPawTarget, pawStep } from './gait.js';
 import { hounds } from './hounds.js';
+import { luma, tint } from './look.js';
 
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const sides = [-1, 1];
@@ -207,12 +208,14 @@ function body(c, hip, chest, fur, sit) {
 }
 
 function ear(c, p, s, fur, x, z) {
+  const { earSize = 1, earColor } = p.look || {};
+  const outer = earColor || (fur.name === 'spitz' ? fur.coat : fur.dark);
   const flick = max(0, sin(p.time * 2 + s * 1.7)) ** 22;
   const lag = ((1 - p.sprint) * sin(2 * p.stride - .85) + p.sprint * sin(p.stride - .85)) * p.travel;
   c.save();
   if (fur.ears === 'point' || fur.ears === 'tip') {
     c.translate(s * (3.4 + 2.18 * abs(z)) - x, -4.5);
-    c.scale(s, fur.name === 'spitz' ? .73 : .955);
+    c.scale(s * earSize, earSize * (fur.name === 'spitz' ? .73 : .955));
     c.rotate(.07 + .14 * flick + p.sleep * .7 + p.curl * .42 + p.purr * .23
       - s * x * (.34 * p.sprint + .09 * lag));
     c.beginPath();
@@ -220,7 +223,7 @@ function ear(c, p, s, fur, x, z) {
     c.quadraticCurveTo(-2.3, -5.5, 1.6, -10.42);
     c.bezierCurveTo(3.1, -12.2, 4.33, -11.1, 4.46, -.4);
     c.quadraticCurveTo(4.6, 3.2, -4.55, -.38);
-    fill(c, fur.name === 'spitz' ? fur.coat : fur.dark, .94);
+    fill(c, outer, .94);
     if (z > -.35) {
       c.globalAlpha = min(1, (z + .35) * 2.5);
       c.beginPath();
@@ -242,11 +245,11 @@ function ear(c, p, s, fur, x, z) {
       c.quadraticCurveTo(2.23, -13.4, 4.18, -10.1);
       c.quadraticCurveTo(6.06 + lag, -6.48, 3.8, -5.68 + flick);
       c.quadraticCurveTo(2.89, -6.59, .12, -8.58);
-      fill(c, fur.coat, .82);
+      fill(c, tint(fur.coat, earColor, fur.dark), .82);
     }
   } else if (fur.ears === 'fold') {
     c.translate(s * (5.76 + 1.28 * abs(z)) - x * 2.1, -6);
-    c.scale(s, fur.name === 'pug' ? .74 : 1);
+    c.scale(s * earSize, earSize * (fur.name === 'pug' ? .74 : 1));
     c.rotate(-.09 + .22 * flick + .23 * lag + s * x * .53 * p.sprint);
     c.beginPath();
     c.moveTo(-2, 0);
@@ -254,17 +257,17 @@ function ear(c, p, s, fur, x, z) {
     c.quadraticCurveTo(6.72, .41, 5.66, 4.31);
     c.quadraticCurveTo(4.91, 7.27, 3.1, 5.16);
     c.quadraticCurveTo(2.02, 3.4, -2, 0);
-    fill(c, fur.dark, .9);
+    fill(c, outer, .9);
     c.beginPath();
     c.moveTo(-.36, .12);
     c.quadraticCurveTo(1.53, -2.35, 4.38, -.62);
     c.quadraticCurveTo(2.13, -1.3, -.36, .12);
-    fill(c, fur.name === 'pug' ? '#916963' : '#e58f4e');
+    fill(c, tint(fur.name === 'pug' ? '#916963' : '#e58f4e', earColor, fur.dark));
   } else {
     const wrap = sin(PI * min(1, max(0, s * x) / .52));
     c.translate(s * (5.44 + 2.45 * abs(z) + 1.76 * wrap) - 2.34 * x, -5.45);
-    c.scale(s * (.97 - .12 * abs(z)) * (fur.name === 'retriever' ? 1.22 : 1),
-      fur.name === 'dachshund' ? 1.34 : fur.name === 'retriever' ? .91 : 1);
+    c.scale(s * earSize * (.97 - .12 * abs(z)) * (fur.name === 'retriever' ? 1.22 : 1),
+      earSize * (fur.name === 'dachshund' ? 1.34 : fur.name === 'retriever' ? .91 : 1));
     c.rotate(-.18 - .17 * flick - .16 * p.purr - .32 * p.drag
       + .21 * lag + s * x * (.79 * p.sprint + .11 * lag) + .16 * p.sleep);
     c.beginPath();
@@ -278,12 +281,12 @@ function ear(c, p, s, fur, x, z) {
       c.lineTo(1.2, 12.31);
     } else c.bezierCurveTo(5.81, 7.1, 4.6, 12.31, 1.2, 12.31);
     c.bezierCurveTo(-3.17, 12.18, -2.42, 8.23, -1.31, .5);
-    fill(c, fur.dark, .94);
+    fill(c, outer, .94);
     c.beginPath();
     c.moveTo(.18, -.19);
     c.quadraticCurveTo(2.02, -4.37, 3.25, 1.69);
     c.quadraticCurveTo(1.68, -.71, .18, -.19);
-    fill(c, fur.shade);
+    fill(c, tint(fur.shade, earColor, fur.dark));
   }
   c.restore();
 }
@@ -300,12 +303,19 @@ function eye(c, p, iris, fur, fox, s, yaw) {
   if (!fox && fur.name !== 'pug') {
     oval(c, -.18 * s, -3.28 + p.purr * .6, 1.06, .55, fur.name === 'dachshund' ? tan : milk);
   }
+  const { eyeSize = 1, eyeColor, coatColor } = p.look || {};
+  if (eyeSize !== 1) c.scale(eyeSize, eyeSize);
+  const lowContrast = coatColor && luma(coatColor) < 60 && fur.name !== 'wolf';
+  if (lowContrast) {
+    if (height < .25 || p.dizzy > .35) c.strokeStyle = milk;
+    else if (!iris) oval(c, 0, 0, 2.19, 2.37 * height, milk);
+  }
   if (fur.name === 'pug') {
     c.scale(1.23, 1.23);
     oval(c, 0, 0, 2.22, 2.37, fur.dark);
     if (height > .25) oval(c, 0, 0, 1.95, 2.03 * height, milk);
   }
-  if (!iris && height > .25 && (fur.name === 'collie' || fur.name === 'wolf' || fur.name === 'dachshund')) {
+  if (!iris && !eyeColor && height > .25 && (fur.name === 'collie' || fur.name === 'wolf' || fur.name === 'dachshund')) {
     oval(c, 0, 0, 1.97, 2.19 * height, fur.eye);
   }
   if (p.dizzy > .35 && p.dizzy < 1.85) {
@@ -334,7 +344,10 @@ function eye(c, p, iris, fur, fox, s, yaw) {
     iris(c, p, fur.eye);
   } else {
     c.scale(1, height);
-    oval(c, 0, 0, 1.58, 1.81, ink);
+    if (eyeColor) {
+      oval(c, 0, 0, 1.82, 2.01, eyeColor, .36);
+      oval(c, .12 * p.gazeX, -.17, .92, 1.22, ink);
+    } else oval(c, 0, 0, 1.58, 1.81, ink);
     oval(c, -.47, -.58, .55, .55, '#fff');
   }
   c.restore();
@@ -556,7 +569,10 @@ function swat(p, foot, root, side, weight, aimX, aimY, show) {
 
 export function drawCanid(c, p, eyes, pet) {
   const fox = pet === 'ember';
-  const fur = hounds[pet][eyes ? 'anime' : 'original'];
+  const natural = hounds[pet][eyes ? 'anime' : 'original'];
+  const coat = p.look?.coatColor;
+  // Keep breed markings, collars and socks separate from the dyed coat.
+  const fur = coat ? { ...natural, coat, shade: tint(natural.shade, coat, natural.coat) } : natural;
   const { time, travel, sprint, curl, drag, paw, lift = 0, climb = 0,
     turn = 0, push = 0, jump = 0, strideDistance = 24 + sprint * 24 } = p;
   const quick = pet === 'dachshund' || pet === 'pug' || pet === 'terrier';

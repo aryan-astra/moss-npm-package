@@ -1,4 +1,5 @@
 import { hasPawTarget, pawStep } from './gait.js';
+import { luma, tint } from './look.js';
 import { contactPoint } from './footing.js';
 
 // Maple and Boba share a short-legged gait. Local coordinates run from the
@@ -85,7 +86,8 @@ function pin(c, panda) {
 function eye(c, p, iris, panda, s) {
   const delight = max(p.purr, p.stretch);
   const shut = max(p.blink, clamp(2.3 * p.sleep), clamp(3 * delight));
-  const lid = panda ? '#fff4df' : ink;
+  const lowContrast = !panda && p.look?.coatColor && luma(p.look.coatColor) < 60;
+  const lid = panda || lowContrast ? '#fff4df' : ink;
   if (panda) {
     oval(c, .4 * s, .26, 3.78, 4.48, '#393042', 0, .64 * s);
     oval(c, .32 * s, -.37, 3.42, 3.72, '#483850', 0, .64 * s);
@@ -101,6 +103,8 @@ function eye(c, p, iris, panda, s) {
     oval(c, s * 1.38, 3.78, (1.87 + .66 * delight) * blush, .86, '#ff8792');
     oval(c, s * 1.03, 3.55, .53 * blush, .23, '#ffdae2');
   }
+  const { eyeSize = 1, eyeColor } = p.look || {};
+  if (eyeSize !== 1) c.scale(eyeSize, eyeSize);
   if (p.dizzy > .35 && p.dizzy < 1.85) {
     c.beginPath();
     for (let i = 0; i <= 27; i++) {
@@ -132,9 +136,15 @@ function eye(c, p, iris, panda, s) {
     c.scale(2.77, 3.05);
     iris(c, p, panda ? '#4cdda6' : '#ff9c32');
   } else {
+    if (lowContrast) oval(c, 0, 0, 2.56, 2.87, lid);
     oval(c, 0, 0, 2.2, 2.51, '#211526');
-    oval(c, .2, 1.26, 1.24, .83, '#a75c38');
-    oval(c, 0, -.38, 1.75, 1.8, '#211526');
+    if (eyeColor) {
+      oval(c, 0, .02, 1.86, 2.16, eyeColor);
+      oval(c, .16 * p.gazeX, -.28, 1.09, 1.43, '#211526');
+    } else {
+      oval(c, .2, 1.26, 1.24, .83, '#a75c38');
+      oval(c, 0, -.38, 1.75, 1.8, '#211526');
+    }
     oval(c, -.69, -.89, .79, .85, '#fffefa');
     oval(c, 1, .63, .38, .37, '#fffefa');
   }
@@ -174,7 +184,7 @@ function snout(c, p, x, z, panda, cream) {
   c.restore();
 }
 
-function head(c, p, iris, panda, fur, cream, shade, sway, fold) {
+function head(c, p, iris, panda, fur, cream, shade, shine, sway, fold) {
   const x = cos(p.facing), z = sin(p.facing);
   const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + (.12 + .2 * p.purr) * x
     + .18 * (p.turn || 0);
@@ -183,11 +193,14 @@ function head(c, p, iris, panda, fur, cream, shade, sway, fold) {
   const earY = s => -7.85 - 1.17 * turn * s + .76 * sway * s
     + 1.19 * max(0, sin(p.time * 2 + s)) ** 22 + 1.22 * p.sleep + .91 * fold;
   c.anchor?.('head', 0, 0, 11.8);
+  const { earSize = 1, earColor } = p.look || {};
   for (const s of sides) {
     const ex = earX(s), ey = earY(s);
-    oval(c, ex, ey, 4.76, 4.77, panda ? '#352c40' : fur, .92);
-    oval(c, ex + turn * .67, ey + .24, 2.91, 2.95, panda ? '#634257' : '#a95240');
-    oval(c, ex + turn * .7, ey + .97, 2.65, 2.23, panda ? '#976178' : '#ed946e');
+    oval(c, ex, ey, 4.76 * earSize, 4.77 * earSize, earColor || (panda ? '#352c40' : fur), .92);
+    oval(c, ex + turn * .67 * earSize, ey + .24 * earSize, 2.91 * earSize, 2.95 * earSize,
+      panda ? '#634257' : '#a95240');
+    oval(c, ex + turn * .7 * earSize, ey + .97 * earSize, 2.65 * earSize, 2.23 * earSize,
+      panda ? '#976178' : '#ed946e');
   }
   // Round cranium, with fuller cheeks below the eyes.
   c.beginPath();
@@ -203,8 +216,8 @@ function head(c, p, iris, panda, fur, cream, shade, sway, fold) {
   c.bezierCurveTo(7.62, -10.12, 11, -6.28, 11.92, -.36);
   c.bezierCurveTo(13.56, 9, -11.62, 12.21, -12.1, .75);
   fill(c, fur);
-  oval(c, -3.26, -8.11, 2.17, .65, panda ? '#ffffff' : '#f0ae75', 0, -.24);
-  oval(c, -6.34, -7.08, .57, .46, panda ? '#ffffff' : '#f0ae75');
+  oval(c, -3.26, -8.11, 2.17, .65, shine, 0, -.24);
+  oval(c, -6.34, -7.08, .57, .46, shine);
   for (const s of sides) {
     const a = yaw - s * .51;
     const visible = min(sin(a), .76 + 1.78 * front);
@@ -233,7 +246,7 @@ function head(c, p, iris, panda, fur, cream, shade, sway, fold) {
 
 // The limb contour follows the line between shoulder and wrist. A heel
 // pivot keeps the toes flat on the ground as the shoulder rolls above them.
-function leg(c, ax, ay, fx, fy, reach, color, panda, fore, x) {
+function leg(c, ax, ay, fx, fy, reach, color, panda, fore, x, shadow) {
   const dx = fx - ax, dy = fy - ay;
   const length = sqrt(dx * dx + dy * dy);
   const thick = fore ? 3.64 : 4.28;
@@ -260,7 +273,7 @@ function leg(c, ax, ay, fx, fy, reach, color, panda, fore, x) {
   c.quadraticCurveTo(-thick + .63 + 1.5 * elbow, length * .76, 1.89, length * .91);
   c.lineTo(-2.54, length);
   c.quadraticCurveTo(-thick + .12 + 1.5 * elbow, length * .72, -thick + .25, .51);
-  fill(c, panda ? '#2c2439' : '#af6340');
+  fill(c, shadow);
   c.restore();
 }
 
@@ -303,8 +316,12 @@ function toes(c, fx, fy, angle, reach, sock, panda) {
 
 export function drawBear(c, p, eyes, pet) {
   const panda = pet === 'boba';
-  const fur = panda ? '#fff8e9' : eyes ? '#db8952' : '#c5804e';
-  const shade = panda ? '#ded4d7' : eyes ? '#b56342' : '#a45e40';
+  const natural = panda ? '#fff8e9' : eyes ? '#db8952' : '#c5804e';
+  const coat = p.look?.coatColor;
+  const fur = coat || natural;
+  const shade = tint(panda ? '#ded4d7' : eyes ? '#b56342' : '#a45e40', coat, natural);
+  const shine = tint(panda ? '#ffffff' : '#f0ae75', coat, natural);
+  const shadow = panda ? '#2c2439' : tint('#af6340', coat, natural);
   const cream = panda ? '#fffef8' : '#ffdaa0';
   const { time, stride, travel, sprint, sleep, stretch, drag, paw, side, curl } = p;
   const { climb = 0, lift = 0, jump = 0, turn = 0, push = 0,
@@ -413,7 +430,7 @@ export function drawBear(c, p, eyes, pet) {
         const ey = (ay + fy) / 2 + (2.9 + 3.16 * bend) * grab;
         palms.push({ ax, ay, ex, ey, fx, fy, tilt, reach, sock, color });
       } else {
-        leg(c, ax, ay, fx, fy, reach, color, panda, fore, x);
+        leg(c, ax, ay, fx, fy, reach, color, panda, fore, x, shadow);
         toes(c, fx, fy, tilt, fore ? reach : .93 * seated, sock, panda);
       }
       const weight = 1 - max(reach, jump, lift, curl, fore ? max(seated, p.purr) : 0, clamp(high * 3));
@@ -465,7 +482,7 @@ export function drawBear(c, p, eyes, pet) {
   const squash = .034 * (spring - .5 * travel) + .064 * sleep + .025 * p.purr + .04 * contact - .038 * wind;
   const size = eyes ? 1.04 : 1;
   c.scale(size + squash, size - squash);
-  head(c, p, eyes, panda, fur, cream, shade, sway, contact - .36 * wind);
+  head(c, p, eyes, panda, fur, cream, shade, shine, sway, contact - .36 * wind);
   c.restore();
   // Composite both palms last so the far paw stays visible in profile.
   for (const arm of palms) {
