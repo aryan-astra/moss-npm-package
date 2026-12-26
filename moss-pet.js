@@ -230,8 +230,9 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     // A 220-unit cell contains roughly 100 units of pet, with feet at y=145.
     const size = this.#size = Math.min(this.#number('size', 80, 32, 220), width / 2.2, height / 2.2);
     if (size > 0) {
-      this.#x = clamp(this.#x ?? width / 2, size * 1.1, width - size * 1.1);
-      this.#y = clamp(this.#y ?? height * 0.55, size * 0.95, height - size * 1.25);
+      // Keep an untouched playground centered across responsive layout changes.
+      this.#x = clamp(this.#target ? this.#x : width / 2, size * 1.1, width - size * 1.1);
+      this.#y = clamp(this.#target ? this.#y : height * 0.55, size * 0.95, height - size * 0.79);
       const side = size * 2.2;
       const pixels = Math.round(side * Math.min(this.ownerDocument.defaultView.devicePixelRatio, 3));
       const canvas = this.#canvas;
@@ -270,9 +271,10 @@ export class MossPet extends (globalThis.HTMLElement ?? class {}) {
     const dy = this.#target.y - this.#y;
     const distance = Math.hypot(dx, dy);
     // Stop beside the pointer. Moving onto the pet should never push it away.
-    const fraction = Math.max(0, 1 - (size * 0.8 + 6) / Math.max(1, distance));
+    const fraction = Math.max(0, 1 - (size * 0.67 + 6) / Math.max(1, distance));
     const tx = clamp(this.#x + dx * fraction, size * 1.1, this.#width - size * 1.1) - this.#x;
-    const ty = clamp(this.#y + dy * fraction, size * 0.95, this.#height - size * 1.25) - this.#y;
+    // The final 45 pixels of the 192px sheet are transparent below the feet.
+    const ty = clamp(this.#y + dy * fraction, size * 0.95, this.#height - size * 0.79) - this.#y;
     const travel = Math.hypot(tx, ty);
     if (travel < 0.7) {
       this.#vx = this.#vy = 0;
