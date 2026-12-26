@@ -35,11 +35,7 @@ for (const pet of pets) {
         assert.deepEqual(resized.colors, base.colors);
       }
     });
-  }
-}
 
-for (const pet of ['moss', 'inky', 'clover']) {
-  for (const variant of ['original', 'anime']) {
     test(pet + ' ' + variant + ' separates the coat and appendage colors from gait and touch', () => {
       const coatColor = '#2a85c5', earColor = '#ea6327';
       const coat = frame(pet, variant, { coatColor });

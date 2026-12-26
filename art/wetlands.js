@@ -1,12 +1,23 @@
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
+import { tint } from './look.js';
 import { buttonEye, curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
 const sides = [-1, 1];
 const clamp = n => min(1, max(0, n));
-const frog = { base: '#72c779', shade: '#37947c', spots: '#d9ef78', light: '#bcf787', foot: '#f3b552' };
+const frog = { base: '#72c779', shade: '#37947c', spots: '#d9ef78', light: '#bcf787', foot: '#f3b552', sole: '#ef833e' };
 const newt = { base: '#ffbac6', shade: '#e57a9d', spots: '#ed507b', light: '#fff0df', foot: '#ffb6ba' };
+
+function skin(original, color) {
+  if (!color) return original;
+  const paint = value => tint(value, color, original.base);
+  return {
+    base: paint(original.base), light: paint(original.light), shade: paint(original.shade),
+    spots: original.spots, sole: original.sole,
+    foot: original === frog ? original.foot : paint(original.foot),
+  };
+}
 
 // The forearms pass behind the head, while the rounded fingertips can
 // overlap the cheek on the way to a high target.
@@ -37,7 +48,7 @@ function foot(c, coat, x, y, angle, size) {
   c.bezierCurveTo(5, 1.34, 2.77, 3.52, 1.14, 1.73);
   c.bezierCurveTo(1.2, 3.59, -1.2, 3.59, -1.14, 1.73);
   c.bezierCurveTo(-2.77, 3.52, -5, 1.34, -2.34, -.24);
-  fill(c, glaze(c, -2, 2, coat.light, coat.foot, coat === frog ? '#ef833e' : coat.shade), .77);
+  fill(c, glaze(c, -2, 2, coat.light, coat.foot, coat.sole || coat.shade), .77);
   curve(c, -1.4, -.36, -.78, -1.25, .22, -.97, .56, '#fff6da');
   c.restore();
 }
@@ -87,19 +98,25 @@ function smile(c, p, coat, turn, depth, gape) {
   c.restore();
 }
 
-function frogHead(c, p, iris, turn, depth, load, air, gape) {
+function frogHead(c, p, iris, turn, depth, load, air, gape, coat) {
   const happy = max(p.purr, p.stretch);
   c.scale(1 + .1 * load, 1 + .1 * air - .12 * load - .16 * p.sleep);
   c.anchor?.('head', 0, -1.1, 12.54);
-  const green = glaze(c, -10, 9, frog.light, frog.base, frog.shade);
+  const green = glaze(c, -10, 9, coat.light, coat.base, coat.shade);
+  const ridge = p.look?.earColor ? skin(frog, p.look.earColor) : coat;
+  const browPaint = ridge === coat ? green : glaze(c, -10, 9, ridge.light, ridge.base, ridge.shade);
+  // Raise the ridges from the skull. A broad base leaves room for the
+  // independently sized eyes even when the ridge control is at minimum.
+  const size = p.look?.earSize || 1;
+  const width = 1 + .32 * (size - 1);
   // Two eye turrets sink into the brow when asleep. Both remain part of
   // the silhouette as the pupils disappear around the far side.
   const brow = s => s * (2.93 + 4.67 * abs(depth)) + turn * 5.28;
   const bulb = s => 1 - clamp((s * turn - .75) * 4.2) * clamp(1.72 - 2.65 * abs(depth));
-  const height = -6.7 + 2.81 * p.sleep;
+  const height = -6.7 + 2.81 * p.sleep - 6 * (size - 1);
   for (const s of sides) {
     const r = bulb(s);
-    if (r > 0) oval(c, brow(s), height * r, 5.26 * r, 5.66 * r, green, .91);
+    if (r > 0) oval(c, brow(s), height * r, 5.26 * r * width, 5.66 * r * width, browPaint, .91);
   }
   c.beginPath();
   c.moveTo(-13.86, .16);
@@ -111,8 +128,11 @@ function frogHead(c, p, iris, turn, depth, load, air, gape) {
     const r = bulb(s);
     c.translate(brow(s), height * r);
     c.scale(r, r);
-    oval(c, 0, .13, 4.69, 5.24, green);
-    curve(c, -3.34, -2.67, -2.62, -4.02, -.95, -4.31, .72, '#efffac');
+    c.save();
+    if (width !== 1) c.scale(width, width);
+    oval(c, 0, .13, 4.69, 5.24, browPaint);
+    curve(c, -3.34, -2.67, -2.62, -4.02, -.95, -4.31, .72, tint('#efffac', p.look?.earColor, frog.base));
+    c.restore();
     const show = clamp((depth - s * turn * .56 + .23) * 1.72);
     if (show) {
       c.translate(turn * 1.35, .24);
@@ -132,7 +152,9 @@ function frogHead(c, p, iris, turn, depth, load, air, gape) {
   if (iris) {
     // A little water lily floats between the eye ridges.
     c.save();
-    c.translate(-2.16 * turn, -9.14 + p.sleep);
+    const growth = clamp(4 * (max(size, p.look?.eyeSize || 1) - 1));
+    c.translate((-2.16 + 7.44 * growth) * turn, -9.14 + p.sleep - growth * (1.12 + 2.12 * abs(turn)));
+    if (growth) c.scale(1 - .28 * growth, 1 - .2 * growth);
     c.rotate(.24 * sin(p.time * 2.54) - .19 * air);
     oval(c, -.52, .32, 3.73, 1.19, '#338462', .6, -.23);
     for (let s = -1; s <= 1; s++) oval(c, 1.44 * s, -1.53 + .66 * abs(s), 1.22, 1.92, '#ffa8c2', .51, .79 * s);
@@ -144,9 +166,14 @@ function frogHead(c, p, iris, turn, depth, load, air, gape) {
 // Three independently flexing gill branches on each side. The serrated
 // edges and red veins bend in the same local frame as their attachment.
 function frills(c, p, turn, depth, wave) {
+  const size = p.look?.earSize || 1;
+  const color = value => tint(value, p.look?.earColor, '#ff7798');
+  const light = color('#ffb2a8'), base = color('#ff7798'), dark = color(newt.spots);
+  const vein = color('#bf396c'), shine = color('#ffe2cc');
   for (const s of sides) {
     c.save();
     c.translate(s * (8.83 + .64 * abs(depth)) - turn * 2.61, -.6);
+    if (size !== 1) c.scale(size, size);
     c.scale(s * (1 - .39 * max(0, s * turn)), 1);
     for (let i = 0; i < 3; i++) {
       c.save();
@@ -160,16 +187,16 @@ function frills(c, p, turn, depth, wave) {
       c.bezierCurveTo(10.82, -4.53, 11.08, .82, 6.62, 1.2);
       c.quadraticCurveTo(5.38, 3.07, 4.1, 1.93);
       c.quadraticCurveTo(1.96, 3.72, 0, 1.42);
-      fill(c, glaze(c, -3, 3, '#ffb2a8', '#ff7798', newt.spots), .78);
-      curve(c, .37, .41, 4.05, .5, 7.52, -1.14, .69, '#bf396c');
-      oval(c, 8.04, -1.72, .78, .43, '#ffe2cc', 0, -.36);
+      fill(c, glaze(c, -3, 3, light, base, dark), .78);
+      curve(c, .37, .41, 4.05, .5, 7.52, -1.14, .69, vein);
+      oval(c, 8.04, -1.72, .78, .43, shine, 0, -.36);
       c.restore();
     }
     c.restore();
   }
 }
 
-function axolotlHead(c, p, iris, turn, depth, wave, gape) {
+function axolotlHead(c, p, iris, turn, depth, wave, gape, coat) {
   frills(c, p, turn, depth, wave);
   c.scale(1 + .06 * p.sleep, 1 - .14 * p.sleep + .02 * wave);
   c.anchor?.('head', 0, 0, 11.95);
@@ -178,7 +205,7 @@ function axolotlHead(c, p, iris, turn, depth, wave, gape) {
   c.bezierCurveTo(8.92, -9.71, 12.79, -4.91, 12.79, 1.37);
   c.bezierCurveTo(12.79, 11.66, -12.79, 11.66, -12.79, 1.37);
   c.bezierCurveTo(-12.79, -4.91, -8.92, -9.71, 0, -9.71);
-  fill(c, glaze(c, -9, 10, newt.light, newt.base, newt.shade));
+  fill(c, glaze(c, -9, 10, coat.light, coat.base, coat.shade));
   oval(c, -4.91, -6.19, 2.26, .89, '#fff9e9', 0, -.39);
   oval(c, -1.84, -7.22, .71, .57, '#fff9e9');
   for (const s of sides) {
@@ -189,8 +216,9 @@ function axolotlHead(c, p, iris, turn, depth, wave, gape) {
     c.translate(10.8 * cos(a) - .61 * turn, .29 + p.gazeY);
     c.scale(sqrt(show), 1);
     eye(c, p, iris, newt, max(p.purr, p.stretch));
-    oval(c, 1.17 * s, 2.97, 2.15, 1.07, '#f88396');
-    for (const d of sides) oval(c, 1.1 * s + .65 * d, 2.8, .3, .32, '#fff4ce');
+    const blush = max(0, (p.look?.eyeSize || 1) - 1) * 3;
+    oval(c, (1.17 + blush) * s, 2.97 + blush, 2.15, 1.07, '#f88396');
+    for (const d of sides) oval(c, (1.1 + blush) * s + .65 * d, 2.8 + blush, .3, .32, '#fff4ce');
     c.restore();
   }
   smile(c, p, newt, turn, depth, gape);
@@ -204,7 +232,7 @@ function axolotlHead(c, p, iris, turn, depth, wave, gape) {
   }
 }
 
-function fin(c, p, x, y, turn, depth, wave) {
+function fin(c, p, x, y, turn, depth, wave, coat) {
   const wag = sin(p.time * 2.47) * (1 - p.sleep) + wave;
   const back = -turn * 17 + depth * (7 * wag - 4 * (p.turn || 0)) + max(0, -depth) * 8.54;
   const up = -3.48 - 3.2 * wag - 5 * depth + 3 * p.sleep;
@@ -218,13 +246,14 @@ function fin(c, p, x, y, turn, depth, wave) {
   c.bezierCurveTo(len * .41, bend - 8.9, len * .8, 2.36, len, 0);
   c.bezierCurveTo(len * .76, 7.63, len * .39, bend + 4.63, 0, 4.14);
   c.quadraticCurveTo(-2, 0, 0, -4);
-  fill(c, glaze(c, -6, 5, '#ff7696', newt.base, newt.shade), .86);
+  fill(c, glaze(c, -6, 5, tint('#ff7696', p.look?.coatColor, newt.base), coat.base, coat.shade), .86);
   curve(c, 0, .49, len * .53, bend, len * .82, 1.46, 1.18, '#fff2c9');
   c.restore();
 }
 
 export function drawWetland(c, p, iris, pet) {
-  const jumping = pet === 'frog', coat = jumping ? frog : newt;
+  const jumping = pet === 'frog';
+  const coat = skin(jumping ? frog : newt, p.look?.coatColor);
   const g = gesture(p);
   const { travel, stride, sprint, sleep, stretch, sit, curl, time, purr } = p;
   const { load, air, rise, lift } = hop(p, .43 - .16 * sprint);
@@ -250,7 +279,7 @@ export function drawWetland(c, p, iris, pet) {
   c.save();
   c.lineCap = c.lineJoin = 'round';
   c.strokeStyle = ink;
-  if (!jumping && depth >= -.45) fin(c, p, hip, body, turn, depth, wave);
+  if (!jumping && depth >= -.45) fin(c, p, hip, body, turn, depth, wave, coat);
   for (const s of sides) {
     const kick = pawStep(stride + (jumping ? -.48 : s * PI / 2), distance, jumping ? .32 : .49);
     const forward = kick.forward * travel * (jumping ? 1 : .66) - 4 * jump;
@@ -288,12 +317,12 @@ export function drawWetland(c, p, iris, pet) {
       c.anchor?.('foot', tip.x, tip.y + 2.53, visible * planted * clamp(1 - 3.5 * step.lift * travel - purr));
     }
   }
-  if (!jumping && depth < -.45) fin(c, p, hip, body + 2.11, turn, depth, wave);
+  if (!jumping && depth < -.45) fin(c, p, hip, body + 2.11, turn, depth, wave, coat);
   c.save();
   c.translate(x, y);
   c.rotate(.81 * p.tilt + .12 * g.lean + .12 * turn * (p.push || 0) + .1 * wave + .18 * sleep);
-  if (jumping) frogHead(c, p, iris, turn, depth, load, air, gape);
-  else axolotlHead(c, p, iris, turn, depth, wave, gape);
+  if (jumping) frogHead(c, p, iris, turn, depth, load, air, gape, coat);
+  else axolotlHead(c, p, iris, turn, depth, wave, gape, coat);
   c.restore();
   for (const { s, tip } of pads) {
     foot(c, coat, tip.x, tip.y, -.18 * s - 2.84 * s * tip.reach, 1 + .18 * tip.reach);
