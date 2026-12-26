@@ -9,6 +9,8 @@ import { drawSongbird } from './songbirds.js';
 import { drawWoodland } from './woodland.js';
 import { drawShore } from './shore.js';
 import { drawWetland } from './wetlands.js';
+import { normalizeLook } from './look.js';
+export { normalizeLook };
 export { createFooting } from './footing.js';
 
 const { PI, sin, cos, min, max } = Math;
@@ -53,7 +55,7 @@ export function sparkle(c, x, y, size) {
 function iris(c, p, color) {
   const jewel = c.createLinearGradient(0, -1, 0, 1);
   jewel.addColorStop(0, '#281637');
-  jewel.addColorStop(.68, color);
+  jewel.addColorStop(.68, p.look?.eyeColor || color);
   jewel.addColorStop(1, '#fffac3');
   c.beginPath();
   c.arc(0, 0, 1, 0, tau);
@@ -80,6 +82,11 @@ function iris(c, p, color) {
 }
 
 export function drawCompanion(c, p, pet, variant) {
+  if (p.look) {
+    const look = normalizeLook(p.look);
+    const custom = look.coatColor || look.eyeColor || look.earColor || look.eyeSize !== 1 || look.earSize !== 1;
+    p = { ...p, look: custom ? look : undefined };
+  }
   const eyes = variant === 'anime' ? iris : null;
   const tumble = p.dizzy ? min(1, max(0, (2.5 - p.dizzy) / .72)) : 0;
   const fall = tumble * PI * (.5 - .5 * cos(PI * min(1, p.dizzy / .36)));
