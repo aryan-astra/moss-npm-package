@@ -77,6 +77,17 @@ export function oval(c, x, y, w, h, color, width = 0, angle = 0) {
   fill(c, color, width);
 }
 
+// The original style has a single ink eye. Keep its dark pupil and rim
+// when adding a colored iris, with the existing catchlights drawn above.
+export function buttonEye(c, p, w, h) {
+  const color = p.look?.eyeColor;
+  oval(c, 0, 0, w, h, ink);
+  if (color) {
+    oval(c, 0, 0, .84 * w, .84 * h, color);
+    oval(c, .12 * w * p.gazeX, h * (.1 * p.gazeY - .08), .46 * w, .55 * h, ink);
+  }
+}
+
 export function curve(c, x, y, mx, my, ex, ey, width = .75, color = ink) {
   c.beginPath();
   c.moveTo(x, y);
@@ -116,6 +127,8 @@ function face(c, p, iris, pet, yaw, radius, color) {
       }
     }
     c.translate(.55 * p.gazeX, 0);
+    const size = p.look?.eyeSize || 1;
+    if (size !== 1) c.scale(size, size);
     if (p.dizzy > .35 && p.dizzy < 1.85) {
       for (const d of sides) curve(c, -1.4, d * 1.4, 0, 0, 1.4, -d * 1.4, .92);
     } else if (lid > .83) {
@@ -127,7 +140,7 @@ function face(c, p, iris, pet, yaw, radius, color) {
         c.scale(bean ? 2.17 : 2.39, bean ? 2.55 : 2.82);
         iris(c, p, color);
       } else {
-        oval(c, 0, 0, 1.54, 1.92 + .24 * p.paw, ink);
+        buttonEye(c, p, 1.54, 1.92 + .24 * p.paw);
         oval(c, -.44, -.65, .54, .54, '#fff');
         oval(c, .42, .86, .25, .25, '#f9dad4');
       }

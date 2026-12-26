@@ -1,6 +1,6 @@
 import { pawStep } from './gait.js';
 import { contactPoint } from './footing.js';
-import { curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
+import { buttonEye, curve, fill, gesture, glaze, hand, hop, ink, oval } from './spring.js';
 
 const { abs, atan2, cos, hypot, max, min, PI, sin, sqrt } = Math;
 const sides = [-1, 1];
@@ -44,6 +44,8 @@ function foot(c, coat, x, y, angle, size) {
 
 function eye(c, p, iris, coat, happy) {
   c.save();
+  const size = p.look?.eyeSize || 1;
+  if (size !== 1) c.scale(size, size);
   const closed = clamp(max(p.sleep * 1.5, happy * 1.55, p.blink));
   if (p.dizzy > .32 && p.dizzy < 2) {
     for (const s of sides) curve(c, -1.6, s * 1.6, 0, 0, 1.6, -s * 1.6, 1.1);
@@ -58,7 +60,7 @@ function eye(c, p, iris, coat, happy) {
       iris(c, p, coat === frog ? '#f0bb30' : '#679ada');
     } else {
       const w = coat === frog ? 2.42 : 1.68;
-      oval(c, 0, 0, w, w + .21, ink);
+      buttonEye(c, p, w, w + .21);
       oval(c, -.51, -.74, .66, .66, '#fff');
       oval(c, .53, .8, .29, .29, '#ffe4ad');
     }
