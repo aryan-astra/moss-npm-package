@@ -40,7 +40,7 @@ function tail(c, p, fur, hip, x, z, rest) {
   c.translate(hip[0] - x * 2.5, hip[1] - .8);
   c.rotate(atan2(dy, dx));
   const span = fur.tail === 'short' ? .62 : fur.tail === 'whip' ? .81 : 1;
-  c.scale(span * (5 + 14 * Math.tanh(len / 14)) / 16, 1);
+  c.scale(span * (5 + 14 * Math.tanh(len / 14)) / 16 * (1 - .31 * p.curl), 1);
   const bend = dx / max(2, len) * (brushy ? 1.1 : 3.3) + 1.1 * awake * sin(beat - 1.15);
   const tip = .88 * bend - 1.65 * awake * sin(beat - 1.85);
   if (fur.tail === 'curl') {
@@ -118,7 +118,7 @@ function leg(c, fur, fox, fore, far, root, foot, reach, angle, x, side) {
     : far ? '#e7cab2' : milk;
   const fold = max(0, 1 - length / 14);
   const bend = (fore ? -1 : 1) * x * (.98 + 3.6 * fold) * (1 - reach)
-    + reach * (side * min(0, dy) * .16 - dx * .17);
+    + reach * (side * min(0, dy) * .25 - dx * .17);
   const hock = (fore ? .47 : -.54) * bend;
   c.save();
   c.translate(...root);
@@ -213,7 +213,8 @@ function ear(c, p, s, fur, x, z) {
   if (fur.ears === 'point' || fur.ears === 'tip') {
     c.translate(s * (3.4 + 2.18 * abs(z)) - x, -4.5);
     c.scale(s, fur.name === 'spitz' ? .73 : .955);
-    c.rotate(.07 + .14 * flick + p.sleep * .7 + p.purr * .23 - s * x * (.34 * p.sprint + .09 * lag));
+    c.rotate(.07 + .14 * flick + p.sleep * .7 + p.curl * .42 + p.purr * .23
+      - s * x * (.34 * p.sprint + .09 * lag));
     c.beginPath();
     c.moveTo(-4.55, -.38);
     c.quadraticCurveTo(-2.3, -5.5, 1.6, -10.42);
@@ -535,7 +536,7 @@ function swat(p, foot, root, side, weight, aimX, aimY, show) {
   const touch = show ? 0 : max(p.drag, tracking ? p.attack ?? weight : weight * weight);
   const pair = p.side ? p.drag : 1;
   const distance = max(1, hypot(p.aimX || 0, p.aimY || 0));
-  const spread = 4.2 * side * pair;
+  const spread = (4.2 + 2.09 * max(0, -(p.aimY || 0) / distance)) * side * pair;
   const targetX = tracking ? p.aimX + spread * (distance > 1 ? -p.aimY / distance : 1)
     : 15.65 * side + 2.34 * aimX;
   const targetY = tracking ? p.aimY - 18 + spread * p.aimX / distance : -17 + 2.65 * aimY;
@@ -549,14 +550,14 @@ function swat(p, foot, root, side, weight, aimX, aimY, show) {
   // Follow the paw with the shoulder on long reaches. Keep the muzzle
   // visible between the arms when the pointer is directly overhead.
   const high = max(0, min(1, (root[1] - foot[1]) / 18));
-  root[0] += side * high * weight * 3.1 + (foot[0] - root[0]) * .27 * touch;
-  root[1] += (foot[1] - root[1]) * .29 * touch;
+  root[0] += side * high * weight * 2.68 + (foot[0] - root[0]) * .27 * touch;
+  root[1] += (foot[1] - root[1]) * (.24 - .2 * high) * touch;
 }
 
 export function drawCanid(c, p, eyes, pet) {
   const fox = pet === 'ember';
   const fur = hounds[pet][eyes ? 'anime' : 'original'];
-  const { time, travel, sprint, sleep, curl, drag, paw, lift = 0, climb = 0,
+  const { time, travel, sprint, curl, drag, paw, lift = 0, climb = 0,
     turn = 0, push = 0, jump = 0, strideDistance = 24 + sprint * 24 } = p;
   const quick = pet === 'dachshund' || pet === 'pug' || pet === 'terrier';
   const stride = p.stride * (quick ? 2 : 1);
@@ -567,6 +568,7 @@ export function drawCanid(c, p, eyes, pet) {
   const gx = p.gazeX + x * .19, gy = p.gazeY * 1.8 + z * .18;
   const gaze = max(.46, hypot(gx, gy));
   const aimX = gx / gaze, aimY = gy / gaze;
+  const sleep = p.sleep * (1 - curl);
   const gather = max(curl, sleep);
   const bow = p.stretch * (1 - gather);
   const sit = p.sit * (1 - gather) * (1 - bow);
@@ -585,20 +587,22 @@ export function drawCanid(c, p, eyes, pet) {
     along * x - across * z,
     .22 * (along * z + across * x) - up - bounce,
   ];
+  // A roll gathers the feet towards the pivot. Keep the back high enough
+  // that the cheeks don't hide the tucked paws on the inverted frames.
   const hip = project(-6.51 * length, -.65 * swing - 1.3 * turn, 11.87 + height + 1.45 * bound * cos(stride)
-    - 4.69 * sit - 5.35 * gather + 1.73 * bow - push);
+    - 4.69 * sit - 5.35 * sleep + 1.33 * curl + 1.73 * bow - push);
   const chest = project(5.8 * length + push, .64 * swing + turn, 12.9 + height + breath
-    - 5.13 * gather - 4.4 * bow + 1.27 * sit - 1.07 * bound * cos(stride));
+    - 5.13 * sleep + 1.66 * curl - 4.4 * bow + 1.27 * sit - 1.07 * bound * cos(stride));
   const head = project(6.2 * length + 4.78 * spine / fur.length + 1.8 * bow + push,
     .76 * swing + turn, 23.6 + height + breath
-    - 1.85 * sprint - 13.9 * gather - 9.15 * bow + .94 * sit + .58 * paw + .25 * climb);
+    - 1.85 * sprint - 13.9 * sleep - 2.68 * curl - 9.15 * bow + .94 * sit + .58 * paw + .25 * climb);
   // As the shoulder follows the paw, the muzzle dips and the hind feet brace.
   const lean = attack * (2.42 * aimX + .73 * p.side);
   chest[0] += lean;
   chest[1] += attack * (1.4 + 1.25 * aimY);
-  head[0] += lean + sleep * (6.3 * z - 2.2 * x);
+  head[0] += lean + sleep * (6.3 * z - 2.2 * x) + 2.1 * curl * z;
   head[1] += attack * (1.86 + 1.36 * aimY) + x * x * (1 - sit) * (1 - gather) * 2.24;
-  hip[0] -= sleep * z * 5.45;
+  hip[0] -= (5.45 * sleep + 3.04 * curl) * z;
   // Cushion the top of a leap so the raised ears can still tumble freely.
   if (head[1] < -25) head[1] = -25 - 1.22 * Math.tanh((-head[1] - 25) / 1.22);
   const yaw = p.facing + .25 * (p.gazeY * x - p.gazeX * z) + .54 * sit * x
@@ -620,14 +624,14 @@ export function drawCanid(c, p, eyes, pet) {
         const phase = stride + (s > 0 ? 0 : PI - sprint * (quick ? 1.5 : 2.39))
           + (fore ? 0 : PI + .16 - .37 * sprint + .09 * fur.height);
         const step = pawStep(phase, strideDistance / (quick ? 2 : 1), .51 - .24 * sprint);
-        const spread = s * (3.64 + sit * (fore ? .15 : 2.92) + .67 * step.lift * run);
+        const spread = s * (3.64 + sit * (fore ? .15 : 2.92) + .67 * step.lift * run + 1.56 * curl);
         const along = (fore ? 6.78 : -6.31) * spine + (fore ? 6.32 * bow : -.91 * bow)
           + (fore ? 1 : -1) * (1.56 * drag + 2.28 * lift - 3.2 * jump);
         const reach = step.forward * run * (1 - jump);
         const foot = [
           (along + reach) * x - spread * z,
           .24 * (along * z + spread * x) + .62 * reach * z - 2.57
-            - step.lift * run * (3.48 + 1.17 * sprint + .42 * fur.height) - 4.18 * curl - 3.8 * jump
+            - step.lift * run * (3.48 + 1.17 * sprint + .42 * fur.height) - (fore ? 6.58 : 4.7) * curl - 3.8 * jump
             - 1.26 * lift - (fore ? climb * 4 : 0),
         ];
         if (sleep) foot[0] += z * sleep * (fore ? 5.8 : -5.4);
