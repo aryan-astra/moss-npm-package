@@ -55,7 +55,7 @@ test('stride scales with pet height, stays consistent across frame rates and set
   assert.ok(run.sprint < .01 && run.travel < .01 && run.sit > .99);
 });
 
-test('a press holds the chosen side, a tap completes its swing and dragging retracts it', () => {
+test('a press holds the chosen side, a tap completes its swing and a drag reaches with both paws', () => {
   const scene = createMotion();
   const pose = advance(scene, 1, { pressed: true, side: -1 });
   assert.ok(pose.paw > .95);
@@ -69,8 +69,56 @@ test('a press holds the chosen side, a tap completes its swing and dragging retr
   advance(scene, .2);
   assert.ok(pose.paw > .95);
   advance(scene, .3, { dragging: true, pressed: true });
-  assert.equal(pose.paw, 0);
-  assert.ok(pose.drag > .99);
+  assert.equal(pose.side, 0);
+  assert.ok(pose.paw > .99 && pose.attack > .99 && pose.drag > .99);
+  advance(scene, .4);
+  assert.ok(!scene.attacking && !pose.paw && !pose.attack && pose.drag < .01);
+});
+
+test('down and up between frames still produce a full strike on the requested side', () => {
+  for (const fps of [30, 60, 120]) {
+    const scene = createMotion();
+    for (const side of [-1, 1, 0]) {
+      scene.swat(side);
+      const pose = advance(scene, .07, { dx: -40 }, fps);
+      assert.ok(pose.lift > .5 && pose.attack < .1);
+      advance(scene, .1, { dx: -40 }, fps);
+      assert.equal(pose.side, side);
+      assert.equal(pose.attack, 1);
+      assert.equal(pose.paw, 1);
+      assert.ok(pose.aimX < -20 && Math.abs(pose.aimY + 2.7) < .001);
+      advance(scene, .4, {}, fps);
+      assert.ok(!scene.attacking && !pose.attack && !pose.lift && !pose.paw);
+    }
+  }
+});
+
+test('distant taps hold the lift through pursuit, update aim, and time out at a boundary', () => {
+  const scene = createMotion();
+  scene.swat(-1);
+  const pose = advance(scene, .2, { dx: 500, dy: 200 });
+  assert.ok(pose.paw > .99 && pose.attack < .1);
+  assert.ok(Math.hypot(pose.aimX, pose.aimY) <= 23.001);
+  advance(scene, .1, { dx: -35 });
+  assert.ok(pose.attack > .99 && pose.aimX < -18);
+  scene.swat(1);
+  advance(scene, .4, { dx: 300 });
+  assert.ok(pose.attack > .99 && pose.side === 1);
+  advance(scene, .4, { dx: 300 });
+  assert.ok(!scene.attacking && !pose.attack && !pose.paw);
+});
+
+test('held paws track the target, and actions and reset clear pending strikes', () => {
+  const scene = createMotion();
+  const pose = advance(scene, .4, { pressed: true, dx: 40 });
+  assert.ok(pose.attack === 1 && pose.aimX > 20);
+  advance(scene, .2, { pressed: true, dx: -40 });
+  assert.ok(pose.attack === 1 && pose.aimX < -20);
+  advance(scene, .1, { action: 'pat' });
+  assert.ok(!scene.attacking && !pose.paw && pose.purr > 0);
+  scene.swat(0);
+  scene.reset();
+  assert.ok(!scene.attacking && !pose.lift);
 });
 
 test('an automatic nap begins at 15 seconds and waking includes a stretch', () => {
