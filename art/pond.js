@@ -79,6 +79,7 @@ export function paddleGait(c, p, pet) {
     const depth = .62 * z * reach - .97 * s * x;
     const y = -2.65 + depth - (penguin ? 3.28 : 4.32) * lift - 6.6 * tuck -
       3.46 * flight + .88 * carry;
+    c.anchor?.('foot', heel + 1.27 * x, y + 2.52, (1 - tuck) * (1 - lift));
     const knee = hip + .34 * (heel - hip) - x * (1.56 + 1.94 * lift);
     const joint = min(-6.65 - bob * .55, y - 2.35);
     const far = s * x > .45;
