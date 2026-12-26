@@ -532,14 +532,16 @@ function collar(c, fur, iris, neck, x, z, sway) {
 // Once a foot leaves the ground, gesture in screen space. For a two-paw
 // grip the wrists straddle the pointer perpendicular to the reach.
 function swat(p, foot, root, side, weight, aimX, aimY, show) {
-  const tracking = !show && !!(p.aimX || p.aimY || p.attack);
+  // Studio previews have a full attack envelope but no pointer coordinates.
+  // Keep the paw outside the cheek in that pose.
+  const tracking = !show && !!(p.aimX || p.aimY);
   const touch = show ? 0 : max(p.drag, tracking ? p.attack ?? weight : weight * weight);
   const pair = !p.side || p.drag > .05;
   const distance = max(1, hypot(p.aimX || 0, p.aimY || 0));
   const spread = pair ? 4.2 * side : 0;
   const targetX = tracking ? p.aimX + spread * (distance > 1 ? -p.aimY / distance : 1)
-    : root[0] + 12 * aimX + side * 7;
-  const targetY = tracking ? p.aimY - 18 + spread * p.aimX / distance : -15 + 6 * aimY;
+    : 15.65 * side + 2.34 * aimX;
+  const targetY = tracking ? p.aimY - 18 + spread * p.aimX / distance : -17 + 2.65 * aimY;
   const groom = p.action === 'groom';
   const wave = sin(10 * p.time + side);
   const out = side * (groom ? 5 : 13 + 1.5 * wave) + 2.3 * aimX;
