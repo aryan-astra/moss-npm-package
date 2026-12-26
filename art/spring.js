@@ -419,7 +419,7 @@ function tentacle(c, x, y, tx, ty, bend, tint, pads, reach) {
   c.bezierCurveTo(-2.04, len + 3.41, 2.04, len + 3.41, 2.44, len);
   c.bezierCurveTo(bend * .73 + 3.19, wrist, bend + 4.66, elbow, 3.72, 0);
   c.quadraticCurveTo(.1, -4.51 + 1.28 * reach, -3.72, 0);
-  fill(c, tint, .83);
+  fill(c, glaze(c, 0, len + 2, '#8152b0', tint, '#dea1fb'), .83);
   if (pads) {
     oval(c, 0, len, 1.19 + .55 * reach, .92 + .45 * reach, '#ffccde');
     oval(c, 0, len - .12, .58 + .26 * reach, .43 + .22 * reach, '#ed9ec8');
@@ -430,69 +430,71 @@ function tentacle(c, x, y, tx, ty, bend, tint, pads, reach) {
 }
 
 const shoulders = [3, 8.2, 5.64, 1.93];
-const armSpan = [6.88, 14.41, 10.13, 3.72];
+const armSpan = [6.88, 15.26, 10.45, 3.72];
 
 function inky(c, p, iris) {
   const g = gesture(p);
   const { stride, travel, time, sprint, drag, sleep, curl, stretch, purr } = p;
-  const grip = p.climb || 0, lift = p.lift || 0;
+  const grip = p.climb || 0, lift = p.lift || 0, jump = p.jump || 0;
   const wave = sin(stride) * travel, pulse = sin(2 * stride - .7) * travel;
-  const breath = .43 * sin(2.52 * time);
-  // Inky can paddle backwards. Keep the skirt stable when gliding past
-  // the pointer and follow it with the mantle and eyes instead.
-  const turn = cos(g.yaw);
-  const yaw = PI / 2 - .60 * turn - .055 * p.gazeX;
-  const x = 1.48 * wave + 1.22 * turn + 1.54 * drag * sin(time * 6) + 1.76 * g.lean;
-  const y = -20.6 - .98 * pulse - breath + 7.12 * sleep + 1.42 * p.sit
+  const breath = sin(2.52 * time);
+  const idle = p.sit * (1 - sleep) * max(0, sin(1.26 * time)) ** 9;
+  // The mantle leads the change of heading. The skirt keeps paddling
+  // through the turn and the tips of the outer arms trail behind.
+  const yaw = g.yaw + .25 * cos(g.yaw) - .07 * p.gazeX;
+  const turn = cos(yaw), depth = sin(yaw);
+  const x = 1.68 * wave + turn * (2.21 + 1.2 * (p.push || 0)) + 1.54 * drag * sin(time * 6) + 1.76 * g.lean;
+  const y = -20.6 - 1.38 * pulse - .65 * breath + 7.12 * sleep + 1.42 * p.sit - 1.29 * idle
     - 1.69 * stretch - 1.92 * lift + 1.09 * purr + 1.85 * curl + 1.61 * g.hit - 1.47 * g.wind;
   const violet = iris ? '#c990ff' : '#bc92df';
+  const tips = [];
   // Each pair lags the preceding pair by a quarter beat. At a wall,
   // adjacent pads alternate between a long hold and a short recovery.
-  function arms(pair, fore) {
+  for (let pair = 0; pair < 4; pair++) {
     for (const s of g.order) {
       const phase = stride + pair * PI / 2 + (s < 0 ? PI : 0);
-      const ripple = sin(time * 2.84 + pair * 1.18 + s);
+      const ripple = sin(time * 2.84 + pair * 1.18 + s) * (1 - .63 * sleep);
       const paddle = sin(phase) * travel;
+      const stroke = pawStep(phase, p.strideDistance || 24 * (1 + sprint), .41);
       const pad = pair > 1;
       const raised = pair === 2 && !grip && (drag > .01 || (p.paw > .01 && (!p.side || p.side === s)));
-      if (raised !== fore) continue;
       const gripWeight = (pair === 1 || pair === 2) ? grip * clamp(.75 + sin(phase) * .95) : 0;
       let shoulder = x + s * shoulders[pair];
       let joint = y + 7.71 - 3 * sleep;
       const across = armSpan[pair];
-      const push = (2.04 + sprint * 1.25) * cos(phase) * travel;
-      let tx = s * (across * (1 - .25 * curl - .23 * drag) + .6 * ripple + 1.63 * stretch)
-        + turn * push + drag * 2 * sin(time * 6 - 1.3);
-      let ty = -9.97 + 2.32 * pair - max(0, paddle) * 3.51 - .41 * ripple
-        - 3.06 * curl - 2.47 * lift + 2.68 * drag - 1.95 * purr;
+      const push = stroke.forward * travel * .73;
+      let tx = s * (across * (1 - .25 * curl - .14 * drag - .18 * jump + .12 * sleep)
+        + .91 * ripple + 2.44 * stretch + .84 * pulse) + turn * push
+        + drag * 2 * sin(time * 6 - 1.3) - (p.turn || 0) * (3.5 - .65 * pair);
+      let ty = -9.73 + 2.39 * pair - stroke.lift * travel * 4.86 - .41 * ripple
+        - 3.06 * curl - 2.47 * lift + 1.2 * drag - 1.95 * purr - 2 * jump
+        - (pair === 1 ? idle * (s < 0 ? 2.45 : 8.72) : 0);
+      ty = min(-2.37, ty + .37 * depth * push);
       tx = mix(tx, 16.21 * s, gripWeight);
       ty = mix(ty, -23.65 - cos(phase) * 6.26, gripWeight);
       const tip = raised ? hand(p, g, s, tx, ty, 22.04) : null;
       const reach = tip ? tip.reach : 0;
-      if (tip) {
-        tx = tip.x;
-        ty = tip.y;
-        const up = clamp((joint - ty - 3) / 11);
-        const off = mix(max(-1, min(1, (tx - x) / 8)), s, up);
-        shoulder = mix(shoulder, x + 8.13 * off, reach);
-        joint = mix(joint, y + 10.84, reach);
-      }
+      if (tip) ({ x: tx, y: ty } = tip);
+      const curlSide = mix(s, max(-1, min(1, (tx - x) / 8)), clamp(abs(tx - x) / 13));
+      shoulder = mix(shoulder, x + 8.13 * curlSide, reach);
+      joint = mix(joint, y + 9.37, reach);
       const up = clamp((joint - ty - 3) / 11);
-      const curlSide = mix(max(-1, min(1, (tx - x) / 6)), s, up);
-      const arc = min(5.28 + 5.23 * up + 1.36 * ripple, .64 * hypot(tx - shoulder, ty - joint));
-      const bend = mix(s * mix(1.43 + 1.22 * ripple + 1.48 * paddle, -5.52, gripWeight),
+      const arc = min(7.7 + 4.81 * up + 1.36 * ripple, .88 * hypot(tx - shoulder, ty - joint));
+      const bend = mix(s * mix(1.73 + 1.81 * ripple + 1.92 * paddle + 2.7 * jump, -5.52, gripWeight),
         -curlSide * arc, reach);
       const tint = pair < 2 ? '#9465ba' : pair === 2 && !raised ? '#b37ce4' : violet;
       tentacle(c, shoulder, joint, tx, ty, bend, tint, pad, reach);
       if (pair === 2 && (!p.attack || raised)) c.anchor?.('paw', tx, ty, 0);
+      if (pair >= 2 && !raised) c.anchor?.('foot', tx, ty + 2.48, clamp(1 + (ty + 2.48) * .51 - jump));
+      if (raised) tips.push({ tx, ty, reach });
     }
   }
-  for (let pair = 0; pair < 4; pair++) arms(pair, false);
 
   c.save();
   c.translate(x, y);
-  c.rotate(.8 * p.tilt + .077 * wave + .09 * turn + .12 * drag * sin(time * 6) + .12 * g.lean);
-  const h = 1 - .23 * sleep + .041 * pulse + .081 * drag + .05 * stretch - .09 * curl;
+  c.rotate(.8 * p.tilt + .1 * wave + .09 * turn + .12 * drag * sin(time * 6) + .12 * g.lean + .19 * idle);
+  const h = 1 - .23 * sleep + .067 * pulse + .081 * drag + .05 * stretch - .09 * curl
+    + .029 * breath + .1 * jump - .06 * g.hit - .58 * (p.squash || 0);
   c.scale(1 / sqrt(h), h);
   c.anchor?.('head', 0, 0, 12.42);
   c.beginPath();
@@ -500,7 +502,7 @@ function inky(c, p, iris) {
   c.bezierCurveTo(-16.76, 1.54, -12.62, -13.53, 0, -13.53);
   c.bezierCurveTo(12.62, -13.53, 16.76, 1.54, 9.78, 8.63);
   c.bezierCurveTo(6.05, 12.39, -6.05, 12.39, -9.78, 8.63);
-  fill(c, violet);
+  fill(c, glaze(c, -13.53, 10.9, iris ? '#f6c7ff' : '#e1bffd', violet, iris ? '#a464ee' : '#9161c4'));
   c.beginPath();
   c.moveTo(-11.93, 2.63);
   c.bezierCurveTo(-10.61, 9.97, -5.25, 10.96, .34, 10.87);
@@ -512,11 +514,37 @@ function inky(c, p, iris) {
   curve(c, 2.84, -11.68, 5.42, -11.1, 6.84, -9.08, .76, '#e7c5fa');
   oval(c, 8.27, -6.26, .72, 1.32, '#e7c5fa', 0, -.78);
   oval(c, 9.84, -3.66, .67, .67, '#e7c5fa');
-  if (iris) star(c, -8.85 + 3.46 * turn, -7.09, -.37 + .17 * wave);
+  for (const s of sides) {
+    const show = clamp(.23 - .83 * (depth + s * turn));
+    if (show) {
+      oval(c, s * 6.37 + 2.57 * turn, .74, 1.52 * show, 1.39 * show, '#e7c4f6');
+      oval(c, s * 8.74 + 2.57 * turn, 2.93, .82 * show, .79 * show, '#f3d3ff');
+      oval(c, s * 4.66 + 2.57 * turn, 3.54, .62 * show, .66 * show, '#dbb3ee');
+    }
+  }
+  if (iris && depth > -.72) {
+    c.save();
+    const size = clamp((depth + .72) * 1.4);
+    c.translate(-7.86 + 2.89 * turn, -7.09);
+    c.scale(size, size);
+    star(c, 0, 0, -.37 + .17 * wave + .17 * breath);
+    c.restore();
+  }
   c.translate(0, 1.93);
-  face(c, p, iris, 'inky', yaw, 10.92, '#ff77ad');
+  face(c, p, iris, 'inky', yaw, 9.93, '#ff77ad');
   c.restore();
-  arms(2, true);
+  // Only the gripping pad rolls forward. A cross-body reach must not
+  // draw the entire length of the arm over the eyes.
+  for (const { tx, ty, reach } of tips) {
+    const cover = clamp((14.4 - hypot(tx - x, ty - y)) / 3) * reach;
+    if (!cover) continue;
+    c.save();
+    c.globalAlpha = cover;
+    oval(c, tx, ty, 2.59, 2.72, violet, .75);
+    oval(c, tx, ty, 1.65, 1.48, '#ffccde');
+    oval(c, tx, ty, .84, .67, '#ed9ec8');
+    c.restore();
+  }
 }
 
 const fur = '#fff5e9';
