@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { drawCompanion, petNames } from '../art/companions.js';
+import { drawCompanion, petNames, petLabels } from '../art/companions.js';
 import { createMotion } from '../art/motion.js';
 import { test } from 'node:test';
 
@@ -20,8 +20,15 @@ const pets = [
   'maple', 'ember', 'boba', 'soot', 'skipper', 'ayush', 'pipkin', 'bramble',
 ];
 
+test('gallery labels cover each public pet identifier exactly once', () => {
+  assert.deepEqual([...petNames].sort(), [...pets].sort());
+  assert.deepEqual(Object.keys(petLabels), petNames);
+  assert.equal(new Set(Object.values(petLabels)).size, petNames.length);
+  assert.ok(Object.isFrozen(petLabels) && Object.isFrozen(petNames));
+  assert.equal(petLabels.midnight, 'Midnight');
+});
+
 test('every pet draws continuous paths in both styles without a DOM or sprite sheet', () => {
-  assert.deepEqual([...petNames].sort(), pets.sort());
   const recorder = () => {
     const path = [];
     let depth = 0;

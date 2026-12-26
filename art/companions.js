@@ -13,14 +13,19 @@ const tau = PI * 2;
 
 // The web playground, embedded element and Windows renderer all call this
 // drawing code. Model coordinates are relative to the feet on the ground.
+// Stable identifiers match the Windows roster. Labels may include spaces,
+// so embeds and deep links always use the keys rather than the display text.
 const artists = {
-  ducky: drawDuck, midnight: drawCat, snorlax: drawFeline, soot: drawFeline,
-  pip: drawCanid, ember: drawCanid, moss: drawSpring, clover: drawSpring,
-  inky: drawSpring, puck: drawPond, waffle: drawPond, skipper: drawPond,
-  lark: drawSongbird, ayush: drawSongbird, maple: drawBear, boba: drawBear,
-  pipkin: drawWoodland, bramble: drawWoodland,
+  snorlax: drawFeline, moss: drawSpring, pip: drawCanid, lark: drawSongbird,
+  inky: drawSpring, clover: drawSpring, puck: drawPond, waffle: drawPond,
+  maple: drawBear, ember: drawCanid, boba: drawBear, soot: drawFeline,
+  skipper: drawPond, ayush: drawSongbird, pipkin: drawWoodland, bramble: drawWoodland,
+  ducky: drawDuck, midnight: drawCat,
 };
 export const petNames = Object.freeze(Object.keys(artists));
+const labels = {};
+for (const id of petNames) labels[id] = id[0].toUpperCase() + id.slice(1);
+export const petLabels = Object.freeze(labels);
 
 export function sparkle(c, x, y, size) {
   c.beginPath();
