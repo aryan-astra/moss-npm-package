@@ -35,9 +35,9 @@ export function hand(p, g, s, x, y, span) {
   const gap = both ? 4 : 0;
   // Project a two-paw grip onto the tangent at the contact point.
   // The cursor coordinates are relative to the pivot above the ground.
-  const tx = g.aim > 1 ? radius * g.dx + s * gap * abs(g.dy)
+  const tx = g.aim > 1 ? radius * g.dx - s * gap * g.dy
     : (span - 2) * s + 2.72 * g.dx;
-  const ty = g.aim > 1 ? -18 + radius * g.dy - s * gap * g.dx
+  const ty = g.aim > 1 ? -18 + radius * g.dy + s * gap * g.dx
     : -13 + 10 * g.dy;
   const wave = p.action === 'wave' || p.action === 'dance';
   const high = -19.4 - p.paw * 2.24 - (wave ? 3.5 * sin(9 * p.time + s) : 0);
@@ -365,7 +365,10 @@ function moss(c, p, iris) {
     tip.y = min(tip.y, -.94);
     const { reach } = tip;
     const visible = max(reach, clamp((.31 + front - .71 * turn * s) * 1.79));
-    if (visible <= .08) continue;
+    if (visible <= .08) {
+      if (!p.attack) c.anchor?.('paw', px, py, 0);
+      continue;
+    }
     c.save();
     c.globalAlpha = clamp(1.7 * visible);
     if (reach > .05) {

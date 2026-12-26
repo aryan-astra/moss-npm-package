@@ -6,8 +6,8 @@ import { drawWetland } from '../art/wetlands.js';
 
 // The painter averages all paw anchors. A resting foot included in a swat
 // shifts the apparent point of contact halfway back toward the pet.
-function contacts(draw, name, pose) {
-  const points = [];
+function anchors(draw, name, pose) {
+  const points = { paw: [], foot: [], head: [] };
   const stack = [];
   let project = (x, y) => [x, y];
   const canvas = new Proxy({
@@ -25,7 +25,7 @@ function contacts(draw, name, pose) {
       const parent = project, cos = Math.cos(a), sin = Math.sin(a);
       project = (x, y) => parent(cos * x - sin * y, sin * x + cos * y);
     },
-    anchor(kind, x, y) { if (kind === 'paw') points.push(project(x, y)); },
+    anchor(kind, x, y, weight) { points[kind].push([...project(x, y), weight]); },
     createLinearGradient() { return { addColorStop() {} }; },
   }, { get: (c, op) => c[op] ?? (() => {}) });
   draw(canvas, pose, null, name);
@@ -38,12 +38,27 @@ for (const name of ['moss', 'inky', 'clover', 'frog', 'axolotl']) {
   test(name + ' reaches the cursor with the selected hand or the center of a grip', () => {
     for (const side of [-1, 0, 1]) {
       for (const [aimX, aimY] of [[18, 0], [-18, 0], [0, -18], [11, -14]]) {
-        const p = { ...createMotion().pose, side, aimX, aimY, attack: 1, paw: 1, drag: side ? 0 : 1 };
-        const points = contacts(draw, name, p);
+        const p = { ...createMotion().pose, side, aimX, aimY, attack: 1, paw: 1,
+          travel: 1, stride: 4.1, sprint: 1, drag: side ? 0 : 1 };
+        const points = anchors(draw, name, p).paw;
         assert.equal(points.length, side ? 1 : 2);
         const average = k => points.reduce((sum, point) => sum + point[k], 0) / points.length;
         assert.ok(Math.hypot(average(0) - aimX, average(1) + 18 - aimY) < .01);
+        if (!side) {
+          const [a, b] = points;
+          assert.ok(Math.abs((a[0] - b[0]) * aimX + (a[1] - b[1]) * aimY) < .01);
+        }
       }
+    }
+  });
+  test(name + ' marks ground contact only when supported and preserves anchors through a turn', () => {
+    const p = createMotion().pose;
+    assert.ok(anchors(draw, name, p).foot.some(foot => foot[2] > 0));
+    for (let i = 0; i < 16; i++) {
+      const { foot, paw, head } = anchors(draw, name, { ...p, facing: i * Math.PI / 8, jump: 1 });
+      assert.equal(head.length, 1);
+      assert.ok(paw.length > 0);
+      assert.ok(foot.length <= 4 && foot.every(point => point[2] === 0));
     }
   });
 }

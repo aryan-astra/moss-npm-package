@@ -229,12 +229,12 @@ export function drawWetland(c, p, iris, pet) {
   const turn = cos(yaw), depth = sin(yaw);
   const wave = travel * sin(stride);
   const jump = p.jump || 0;
-  const leap = jumping ? (4.7 + 2.47 * sprint) * air : .9 * wave;
+  const leap = jumping ? (4.7 + 2.47 * sprint) * air : 0;
   const bounce = leap + lift * 1.55 + curl * 3.7;
   const hip = -turn * (jumping ? 4.2 + 2.8 * air : 6.33) - depth * wave * 1.8;
   const chest = turn * (jumping ? 2.2 : 3.81) + 1.47 * g.lean;
   const breath = sin(time * 3.54) * .51;
-  const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : 0) - bounce;
+  const body = -9.11 + 1.46 * sleep + .8 * sit + (jumping ? load : -.9 * wave) - bounce;
   const x = chest + turn * (2.25 + stretch) + .81 * p.gazeX + depth * wave + g.lean;
   const y = body - (jumping ? 10.16 : 8.57) + 4.83 * sleep + 1.16 * purr
     + 1.52 * g.hit - 1.42 * g.wind + breath + 2.21 * curl + 1.47 * stretch
@@ -242,6 +242,7 @@ export function drawWetland(c, p, iris, pet) {
   const gape = p.action === 'speak' || p.action === 'yawn'
     ? .61 + .37 * sin(time * 14) : max(.66 * g.hit, purr, .52 * stretch);
   const distance = p.strideDistance || 24 * (1 + sprint);
+  const planted = clamp(1 - jump - lift - curl - leap * .4);
   const pads = [];
   c.save();
   c.lineCap = c.lineJoin = 'round';
@@ -259,6 +260,7 @@ export function drawWetland(c, p, iris, pet) {
       oval(c, thigh + 2 * s, body, 1.53, .87, coat.spots, 0, -.6 * s);
     }
     foot(c, coat, heel, floor, -s * .6 + turn * .42 * air, jumping ? 1.05 : .82);
+    c.anchor?.('foot', heel, floor + 2.53, planted * clamp(1 - 3.5 * kick.lift * travel));
   }
   const back = clamp(-2.5 * depth);
   oval(c, .45 * hip, body, 9.51 + 2.8 * abs(turn), 7.45,
@@ -276,7 +278,10 @@ export function drawWetland(c, p, iris, pet) {
       (jumping ? 2.29 : 1.93) * visible);
     if (!p.attack || tip.reach) c.anchor?.('paw', tip.x, tip.y, 0);
     if (tip.reach) pads.push({ s, tip });
-    else if (visible) foot(c, coat, tip.x, tip.y, -.18 * s, visible);
+    else if (visible) {
+      foot(c, coat, tip.x, tip.y, -.18 * s, visible);
+      c.anchor?.('foot', tip.x, tip.y + 2.53, visible * planted * clamp(1 - 3.5 * step.lift * travel - purr));
+    }
   }
   if (!jumping && depth < -.45) fin(c, p, hip, body + 2.11, turn, depth, wave);
   c.save();
