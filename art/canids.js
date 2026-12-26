@@ -472,7 +472,7 @@ export function drawCanid(c, p, eyes, pet) {
   c.save();
   c.strokeStyle = ink;
   c.lineCap = c.lineJoin = 'round';
-  c.scale(1 - .22 * curl, 1 - .22 * curl);
+  c.scale(1 - .065 * curl, 1 - .065 * curl);
   if (z >= -.48) tail(c, p, fox, fur, hip, x, z, sit + gather);
   paws(0);
   body(c, hip, chest, fur, sit);
