@@ -58,16 +58,20 @@ export function drawCat(c, p, iris) {
   const walk = move - run;
   const bound = sin(stride - .8) * run;
   const breathe = (.38 + .17 * sleep) * sin(time * 2.35);
+  // A close catch brings the chest upright over the back feet, leaving
+  // space between the eyes and the raised pads at the pointer.
+  const brace = (side ? 0 : paw) * (1 - drag) * (1 - move);
+  const catchLift = attack * (1 - drag) * clamp(depth + .85) * clamp(1 - hypot(aimX, aimY) / 14);
   const spring = 2.6 * max(0, bound) + 2.1 * (paw - attack);
   const tuck = 3.8 * curl + 4.4 * jump;
   const length = 1 - .51 * sit - .26 * sleep - .65 * curl + .22 * bound;
   const sway = .75 * walk * sin(stride) + 2.1 * turn * move;
-  const hipX = -7.7 * length, chestX = 6.1 * length + .9 * push;
+  const hipX = -7.7 * length + 5 * brace, chestX = 6.1 * length + .9 * push - 2.8 * brace;
   const hipZ = 14.1 - 6.55 * sit - 6.7 * gather + 2.8 * bow + .72 * push
     - .64 * walk * cos(2 * stride) + 1.4 * run * cos(stride) + spring;
-  const chestZ = 14.65 - 6.9 * gather - 6.2 * bow - 1.1 * push + .6 * breathe
+  const chestZ = 14.65 + 2 * brace + 2.4 * catchLift - 6.9 * gather - 6.2 * bow - 1.1 * push + .6 * breathe
     + .64 * walk * cos(2 * stride) - 1.5 * run * cos(stride) + spring;
-  const headZ = 22.8 + 1.75 * sit - 14.5 * gather - 9.9 * bow - 3.6 * run
+  const headZ = 22.8 + 1.75 * sit + 6.65 * catchLift - 14.5 * gather - 9.9 * bow - 3.6 * run
     + .5 * walk * cos(2 * stride - .6) + breathe + .74 * spring + .9 * paw;
   const project = (x, y, z) => [
     x * forward - y * depth,
@@ -76,7 +80,7 @@ export function drawCat(c, p, iris) {
   const hip = project(hipX, -sway, hipZ);
   hip[0] -= 4.5 * curl + 3.5 * sleep;
   const chest = project(chestX, sway, chestZ);
-  const head = project(11.3 * length + 3 * bow + 1.5 * push + 1.7 * run,
+  const head = project(11.3 * length - 4.5 * brace + 3 * bow + 1.5 * push + 1.7 * run,
     1.2 * sway - .8 * side * paw + .6 * p.gazeX, headZ);
   head[0] += 3.1 * curl + 1.1 * sleep;
   head[1] -= 3.6 * curl + 2 * paw + 2.8 * run * depth;
@@ -136,7 +140,7 @@ export function drawCat(c, p, iris) {
     const step = pawStep(stride - tau * beat, p.strideDistance || 24 + 24 * sprint, .57 - .31 * sprint);
     const lift = step.lift * move;
     const reach = step.forward * move;
-    const base = front ? 7.7 - 4.7 * sit + 7.7 * bow - 4 * gather : -7.6 + 6 * sit + 5.6 * gather;
+    const base = front ? 7.7 - 4.7 * sit + 7.7 * bow - 4 * gather : -7.6 + 6 * sit + 5.6 * gather + 7.6 * brace;
     const x = base + reach + (front ? -2 * push - 2.6 * jump : .7 * push + 3.5 * jump);
     const z = 2.21 + lift * (4.6 + 1.8 * sprint) + tuck + 2.55 * sleep;
     const toe = project(x, across, z);
@@ -194,10 +198,13 @@ export function drawCat(c, p, iris) {
     c.save();
     c.globalAlpha = wave;
     oval(c, toe, 2.76, 2.65);
+    c.lineWidth = .43;
+    c.strokeStyle = iris ? '#9183a9' : '#665c70';
+    c.stroke();
     c.fillStyle = iris ? '#f78bab' : gold;
-    oval(c, [toe[0], toe[1] + .38], 1.08, .84);
+    oval(c, [toe[0], toe[1] + .62], 1.23, .9);
     for (const i of [-1, 0, 1])
-      oval(c, [toe[0] + i * .92, toe[1] - 1.12 + abs(i) * .31], .33);
+      oval(c, [toe[0] + i * 1.22, toe[1] - 1.33 + abs(i) * .45], .48);
     c.restore();
   }
 
@@ -318,8 +325,7 @@ export function drawCat(c, p, iris) {
   if (depth < -.44) face();
   for (const foot of legs) if (foot.wave < .01 && foot.flank * forward < 0) limb(foot);
   body();
-  for (const foot of legs) if (foot.wave < .01 && foot.flank * forward >= 0) limb(foot);
-  for (const foot of legs) if (foot.wave >= .01) limb(foot);
+  for (const foot of legs) if (foot.wave >= .01 || foot.flank * forward >= 0) limb(foot);
   if (depth >= -.44) face();
   for (const foot of legs) if (foot.wave >= .01) palm(foot);
   c.restore();
