@@ -1,3 +1,5 @@
+import { pawStep } from './gait.js';
+
 const { PI, abs, atan2, cos, hypot, max, min, sin, sqrt } = Math;
 const tau = 2 * PI;
 export const ink = '#2d1e32';
@@ -210,7 +212,7 @@ function daisy(c, x, y) {
 
 // Bend from the shoulder into a rounded palm. The underside rolls into
 // view near the top of the swing and stays visible during a two-hand drag.
-function forearm(c, s, rootX, rootY, tip, bean, contact) {
+function forearm(c, s, rootX, rootY, tip, bean, contact, pads) {
   const { x, y, reach } = tip;
   const len = hypot(x - rootX, y - rootY);
   const high = clamp((rootY - y - 4) / 10);
@@ -219,7 +221,8 @@ function forearm(c, s, rootX, rootY, tip, bean, contact) {
   const color = bean ? cream : fur;
   c.save();
   c.translate(rootX, rootY);
-  c.rotate(atan2(rootX - x, y - rootY));
+  const angle = atan2(rootX - x, y - rootY);
+  c.rotate(angle);
   if (len > 2.7) {
     c.beginPath();
     c.moveTo(-2.58, 0);
@@ -227,10 +230,17 @@ function forearm(c, s, rootX, rootY, tip, bean, contact) {
     c.lineTo(2.18, len);
     c.quadraticCurveTo(bend + 3.2, len * .53, 2.58, 0);
     if (bean) c.quadraticCurveTo(0, -3.61, -2.58, 0);
-    fill(c, color, .81);
+    fill(c, glaze(c, 0, len, bean ? color : shade, color, '#fff9ee'), .81);
   }
   c.translate(0, len);
   if (contact) c.anchor?.('paw', 0, 0, 0);
+  if (pads && reach > .01) pads.push({ x, y, reach, angle });
+  else palm(c, reach, bean);
+  c.restore();
+}
+
+function palm(c, reach, bean) {
+  const color = bean ? cream : fur;
   const w = bean ? 3.46 : 2.94 + .55 * reach;
   const h = bean ? 3.19 : 2.54 + .57 * reach;
   oval(c, 0, 0, w, h, glaze(c, -h, h, '#fffdf0', color, bean ? '#f8c384' : shade), .84);
@@ -245,7 +255,6 @@ function forearm(c, s, rootX, rootY, tip, bean, contact) {
   } else {
     for (const toe of sides) curve(c, .91 * toe, 2, .88 * toe, 1.43, .64 * toe, .88, .43, '#ae7e78');
   }
-  c.restore();
 }
 
 function moss(c, p, iris) {
@@ -515,28 +524,29 @@ const shade = '#efd8d0';
 
 function ear(c, p, s, turn, depth, air, load) {
   const twitch = max(0, sin(1.97 * p.time + 1.76 * s)) ** 24;
-  const sweep = turn * (.58 * air + .23 * p.travel + .31 * p.sleep);
-  const droop = .15 + .17 * twitch + .48 * load + .86 * p.sleep + .76 * p.curl;
+  const lag = sin(p.stride - .93 + s * .25) * p.travel;
+  const sweep = turn * (.63 * air + .27 * p.travel + .31 * p.sleep + .23 * (p.push || 0));
+  const droop = .16 + .22 * twitch + .41 * load + 1.02 * p.sleep + .84 * p.curl + .25 * (p.jump || 0);
+  const bend = -.86 * s * twitch - turn * (2.5 * air + 1.93 * lag)
+    - 2.4 * (p.turn || 0) + 1.3 * s * p.sleep;
   c.save();
   c.translate(s * (2.47 + 1.54 * abs(depth)) - .86 * turn, -5.43);
-  c.rotate(s * droop - sweep - .06 * sin(p.time * 3 + s) - .12 * sin(p.stride - .43) * p.travel);
-  c.scale(1, 1 - .15 * air - .15 * p.curl - .07 * p.drag - .04 * (p.lift || 0));
+  c.rotate(s * droop - sweep - .06 * sin(p.time * 3 + s) - .15 * lag);
+  c.scale(1 - .11 * max(0, s * turn), 1 - .14 * air - .15 * p.curl - .07 * p.drag - .04 * (p.lift || 0));
   c.beginPath();
   c.moveTo(-2.71, .31);
-  c.bezierCurveTo(-5.2, -7.97, -2.84, -15.59, .21, -15.59);
-  c.bezierCurveTo(3.49, -15.59, 4.38, -6.26, 2.54, .31);
+  c.bezierCurveTo(-5.2, -7.97, bend - 2.84, -15.59, bend + .21, -15.59);
+  c.bezierCurveTo(bend + 3.49, -15.59, 4.38, -6.26, 2.54, .31);
   c.closePath();
-  fill(c, s * turn > .5 ? shade : fur);
+  fill(c, glaze(c, -15, 0, '#fffefb', s * turn > .5 ? shade : fur, '#e6c3bc'));
   if (depth > -.48) {
-    c.save();
-    c.scale(clamp(depth + .48), 1);
+    const w = clamp(depth + .48), top = .87 * bend;
     c.beginPath();
-    c.moveTo(-1.42, -.73);
-    c.bezierCurveTo(-3.23, -7.82, -1.31, -13.67, .08, -13.67);
-    c.bezierCurveTo(1.77, -13.67, 2.29, -6, 1.14, -.73);
-    fill(c, '#ffa5ab', 0);
-    curve(c, -.93, -9.01, -.66, -11.22, .04, -11.98, .55, '#ffc9bb');
-    c.restore();
+    c.moveTo(-1.42 * w, -.73);
+    c.bezierCurveTo(-3.23 * w, -7.82, top - 1.31 * w, -13.67, top, -13.67);
+    c.bezierCurveTo(top + 1.77 * w, -13.67, 2.29 * w, -6, 1.14 * w, -.73);
+    fill(c, glaze(c, -13.67, -.73, '#ef859d', '#ffa5ab', '#ffd2bd'), 0);
+    curve(c, .58 * top - .93, -9.01, .81 * top - .66, -11.22, top, -11.98, .55 * w, '#ffdfca');
   }
   c.restore();
 }
@@ -562,19 +572,24 @@ function bow(c, x, y, angle) {
 function clover(c, p, iris) {
   const g = gesture(p);
   const { time, travel, sprint, sleep, stretch, sit, curl, drag } = p;
-  const { air, load, rise, lift } = hop(p, .39 - .11 * sprint);
+  const stance = .39 - .11 * sprint;
+  const { air, load, rise, lift } = hop(p, stance);
+  const jump = p.jump || 0;
+  const distance = p.strideDistance || 24 * (1 + sprint);
   const turn = cos(g.yaw), depth = sin(g.yaw);
   const yaw = g.yaw + .18 * turn;
-  const hopY = (3.67 + sprint * 1.14) * air + 1.42 * lift + 3.41 * curl;
+  const bounce = (3.87 + sprint * 1.92) * air;
+  const hopY = bounce + 1.42 * lift + 3.41 * curl;
   const sway = sin(p.stride) * travel;
   const breath = .37 * sin(3.33 * time);
   const tuck = max(curl, sleep);
-  const long = 1 - .44 * sit + .32 * air - .24 * curl;
+  const long = 1 - .44 * sit + .54 * air - .24 * curl;
   const hip = -4.52 * long * turn;
   const chest = 2.18 * turn * long + 1.42 * g.lean;
-  const headX = turn * (5.22 * long + 2 * stretch) + .64 * p.gazeX + 1.44 * sway * depth + 1.91 * g.lean;
+  const headX = turn * (5.22 * long + 2 * stretch + 1.24 * (p.push || 0))
+    + .64 * p.gazeX + 1.44 * sway * depth + 1.91 * g.lean;
   const headY = -20.89 - breath + 2.91 * load + 9.72 * sleep + 4.94 * curl
-    + 3.44 * stretch - .51 * rise - .85 * drag + .62 * p.gazeY + .83 * p.purr
+    + 3.44 * stretch - 1.15 * rise - .85 * drag + .62 * p.gazeY + 1.47 * p.purr
     + 1.94 * g.hit - .82 * g.wind;
   const bodyY = -9.73 + 1.33 * load + 1.72 * tuck + .74 * sit + 1.49 * rise;
   c.translate(0, -hopY);
@@ -582,48 +597,68 @@ function clover(c, p, iris) {
   const tail = () => {
     const x = hip - turn * 6.82;
     const y = bodyY - 1.21 + 3.85 * max(0, -depth) + .84 * sin(4.83 * time) - 1.8 * sway;
-    oval(c, x, y, 3.93, 3.77, fur, .87);
+    oval(c, x, y, 3.93, 3.77, glaze(c, y - 4, y + 4, '#ffffff', fur, shade), .87);
     curve(c, x - 2.16, y + .17, x - .53, y + 2.53, x + 1.39, y + 1.49, .95, shade);
   };
   if (depth >= -.14) tail();
-  oval(c, .63 * hip, bodyY, 8.26 + 1.19 * abs(turn) * long, 8.07, shade, .92);
-  oval(c, chest, bodyY - .46, 6.57, 7.96, fur);
-  for (const s of sides) {
-    const near = 1 - s * turn;
+  const coat = glaze(c, bodyY - 7, bodyY + 7, fur, '#f6e0d8', '#dcafa6');
+  oval(c, .63 * hip, bodyY, 8.26 + 1.19 * abs(turn) * long, 8.07, coat, .92);
+  oval(c, chest, bodyY - .46, 6.57, 7.96, glaze(c, bodyY - 7, bodyY + 7, shade, '#fffdf5', fur));
+  // Forefeet land first. The rear pair stays planted through the push
+  // and sweeps back under the haunches just before the next touchdown.
+  for (const s of turn < 0 ? sides : leftLast) {
+    const far = clamp(s * turn);
+    const step = pawStep(p.stride - .38 + .13 * s, distance, stance);
     const haunch = hip + s * (1.33 + 4.91 * abs(depth)) + .92 * turn;
-    const heel = haunch + turn * (1.21 + 4.1 * rise - 3.45 * air + 1.52 * sit);
-    const y = -2.46 - 2 * air - 1.85 * curl - 1.34 * lift - .48 * near + .68 * drag;
-    oval(c, haunch, bodyY + 2.75, 4.33, 5.57 - .63 * load, shade, .83, .35 * turn);
-    oval(c, heel, y, 3.48 + 1.26 * abs(turn), 2.47, fur, .84, -.18 * s * depth + .36 * turn * air);
-    curve(c, heel + s * 1.65, y + 1.73, heel + s * 1.57, y + .99, heel + s * 1.21, y + .7, .44, '#ae7e78');
+    const heel = haunch + turn * (1.15 + step.forward * travel - 1.55 * air + 1.52 * sit - jump * 2.4);
+    const swing = step.lift * travel;
+    const y = -2.48 - 2.6 * swing - 1.85 * curl - 1.34 * lift - .96 * far - 1.56 * jump
+      + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+    const joint = bodyY + 2.2 + .42 * rise;
+    const shin = hypot(heel - haunch, y - joint);
+    if (shin > 4) oval(c, (haunch + heel) / 2, (joint + y) / 2, shin * .59, 2.48, coat, .73, atan2(y - joint, heel - haunch));
+    oval(c, haunch, joint, 4.33, 5.57 - .63 * load, coat, .83, .35 * turn);
+    const heelRoll = -.18 * s * depth + turn * (.52 * step.roll * travel + .32 * jump);
+    c.anchor?.('foot', heel, y + 2.47, clamp(1 - 4 * swing - jump - curl - lift));
+    c.save();
+    c.translate(heel, y);
+    c.rotate(heelRoll);
+    oval(c, 0, 0, 3.48 + 1.04 * abs(turn), 2.47, far > .5 ? shade : fur, .84);
+    curve(c, s * 1.65, 1.73, s * 1.57, .99, s * 1.21, .7, .44, '#ae7e78');
+    c.restore();
   }
 
-  function forelegs(raised) {
-    for (const s of g.order) {
-      const active = drag > .01 || (p.paw > .01 && (!p.side || p.side === s));
-      if (active !== raised) continue;
-      const visible = max(clamp((depth + .53) * 3.6), active ? max(p.paw, drag) : 0);
-      if (!visible) continue;
-      const base = s * (1.55 + 2.62 * abs(depth)) + 4.75 * turn;
-      const x = base + turn * (3.08 * air + 2.11 * rise + 4.03 * stretch);
-      const y = -2.74 - 1.2 * air - 1.64 * lift - 3.18 * curl
-        - 1.63 * p.purr + .56 * drag - max(0, sway) * 1.66;
-      const tip = hand(p, g, s, x, y, 19.25);
-      c.save();
-      c.globalAlpha = visible;
-      const cheek = mix(max(-1, min(1, (tip.x - chest) / 8)), s, clamp((-tip.y - 13) / 12));
-      const shoulder = mix(3.53 * s, 5.24 * cheek, tip.reach);
-      forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false, !p.attack || active);
-      c.restore();
+  const pads = [];
+  for (const s of g.order) {
+    const active = drag > .01 || (p.paw > .01 && (!p.side || p.side === s));
+    const visible = max(clamp((depth + .53) * 3.6), active ? max(p.paw, drag) : 0);
+    const base = s * (1.55 + 2.62 * abs(depth)) + 4.75 * turn;
+    const step = pawStep(p.stride + .32 - .16 * s, distance, stance - .04);
+    const swing = step.lift * travel;
+    const x = base + turn * (3.23 * air + step.forward * travel + 4.03 * stretch + 1.8 * jump);
+    const y = -2.58 - 2.82 * swing - 1.64 * lift - 3.18 * curl - 2.1 * jump
+      - 1.63 * p.purr + bounce * (1 - clamp(3.7 * swing)) + .21 * depth * step.forward * travel;
+    if (!visible) {
+      if (!p.attack) c.anchor?.('paw', x, y, 0);
+      continue;
     }
+    const tip = hand(p, g, s, x, y, 21.18);
+    tip.y += hopY * (active ? g.hit : 0);
+    c.save();
+    c.globalAlpha = visible;
+    const cheek = mix(max(-1, min(1, (tip.x - chest) / 8)), s, clamp((-tip.y - 13) / 12));
+    const shoulder = mix(3.53 * s, 5.24 * cheek, tip.reach);
+    forearm(c, s, chest + shoulder, bodyY - 1.45, tip, false, !p.attack || active, pads);
+    if (!active) c.anchor?.('foot', x, y + 2.54, visible * clamp(1 - 4 * swing - jump - curl - lift));
+    c.restore();
   }
-  forelegs(false);
   if (depth < -.14) tail();
 
   c.save();
   c.translate(headX, headY);
-  c.rotate(p.tilt * .78 - .082 * turn * rise + .21 * sleep + .12 * drag * sin(time * 5.5) + .13 * g.lean);
-  for (const s of sides) ear(c, p, s, turn, depth, air, load);
+  c.rotate(p.tilt * .78 - .19 * turn * rise + .21 * sleep + .12 * drag * sin(time * 5.5)
+    + .13 * g.lean + .11 * p.purr * sin(9.2 * time));
+  for (const s of turn < 0 ? sides : leftLast) ear(c, p, s, turn, depth, air, load);
   c.scale(1 + .06 * load + .06 * sleep, 1 - .07 * load - .1 * sleep);
   c.anchor?.('head', 0, 0, 9.6);
   c.beginPath();
@@ -632,7 +667,7 @@ function clover(c, p, iris) {
   c.bezierCurveTo(11.34, 6.71, 6.27, 9.16, 0, 9.16);
   c.bezierCurveTo(-6.27, 9.16, -11.34, 6.71, -10.62, .59);
   c.bezierCurveTo(-10.4, -5.63, -6.54, -9.49, 0, -9.49);
-  fill(c, fur);
+  fill(c, glaze(c, -10, 10, '#fffef8', fur, '#f6ded3'));
   c.beginPath();
   c.moveTo(-9.74, 2.58);
   c.bezierCurveTo(-7.55, 10.61, 6.67, 10.74, 9.5, 3.44);
@@ -642,7 +677,13 @@ function clover(c, p, iris) {
   c.translate(0, 2.04);
   face(c, p, iris, 'clover', yaw, 8.67, '#ef6895');
   c.restore();
-  forelegs(true);
+  for (const pad of pads) {
+    c.save();
+    c.translate(pad.x, pad.y);
+    c.rotate(pad.angle);
+    palm(c, pad.reach, false);
+    c.restore();
+  }
 }
 
 export function drawSpring(c, p, iris, pet) {
