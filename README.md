@@ -2,14 +2,14 @@
 
 [Play with all 18 pets](https://getmoss.pages.dev/)
 
-Add a pet to your page or give it a playground of its own. All 18 pets come in `original` and `anime` styles. New in v0.2.0, Ducky the duck and Midnight the black cat are drawn live on canvas. They track your pointer with their eyes, lean into turns and roll when you scroll.
+Add a pet to your page or give it a playground of its own. All 18 pets come in `original` and `anime` styles. In v0.3.0 every companion is drawn live on canvas. Each animal has its own gait, from Clover’s hops to Inky’s eight moving arms. They track your pointer with their eyes, lean into turns and roll when you scroll.
 
 ## Use the hosted module
 
 Paste both lines into the body of your page.
 
 ```html
-<script type="module" crossorigin="anonymous" src="https://getmoss.pages.dev/v0.2.0/moss-pet.js"></script>
+<script type="module" crossorigin="anonymous" src="https://getmoss.pages.dev/v0.3.0/moss-pet.js"></script>
 <moss-pet pet="ducky" variant="anime" size="80" yarn></moss-pet>
 ```
 
@@ -37,9 +37,9 @@ import '@aryan-astra/moss-pet';
 
 ### Bundling and self-hosting
 
-- **JavaScript** — Let your bundler follow the imports into `art/*.js`. If serving the files directly, keep `moss-pet.js` alongside the complete `art/`, `assets/` and `sounds/` directories.
-- **Images** — Ducky and Midnight need no images. Each other pet loads one `assets/{pet}-{variant}.webp` sheet. When bundling, copy `assets/` to a public path such as `/moss/assets/` and set `asset-base="/moss/assets/"`.
-- **Audio** — If you enable sound, make sure the build resolves `./sounds/*.mp3` relative to the emitted JavaScript module. If the bundler leaves these URLs unchanged, copy `sounds/` beside that module. `asset-base` only affects WebP sheets.
+- **JavaScript** — Let your bundler follow the imports into `art/*.js`. If serving the files directly, keep `moss-pet.js` alongside the complete `art/` and `sounds/` directories.
+- **Artwork** — The drawing functions render directly at the display resolution. No sprite sheets or image URLs are needed. Earlier embeds can keep their versioned script URL. When switching to v0.3.0 you can remove `asset-base`.
+- **Audio** — If you enable sound, make sure the build resolves `./sounds/*.mp3` relative to the emitted JavaScript module. If the bundler leaves these URLs unchanged, copy `sounds/` beside that module.
 
 ## Confine the pet to a container
 
@@ -50,7 +50,7 @@ import '@aryan-astra/moss-pet';
 <button type="button" id="hello">Say hello</button>
 <button type="button" id="pause">Pause</button>
 <script type="module">
-  import 'https://getmoss.pages.dev/v0.2.0/moss-pet.js';
+  import 'https://getmoss.pages.dev/v0.3.0/moss-pet.js';
   const buddy = document.querySelector('#buddy');
   const pause = document.querySelector('#pause');
   document.querySelector('#hello').onclick = () => buddy.play('wave');
@@ -76,7 +76,6 @@ import '@aryan-astra/moss-pet';
 | `sound` | absent | Enables sound effects |
 | `paused` | absent | Pauses animation, yarn and audio |
 | `reduced-motion` | absent | Uses still poses and disables chasing and throws. Also honors the system preference. |
-| `asset-base` | sibling `assets/` | Absolute or page-relative URL for sprite sheets |
 
 Pet names are `ducky`, `midnight`, `snorlax`, `moss`, `pip`, `lark`, `inky`, `clover`, `puck`, `waffle`, `maple`, `ember`, `boba`, `soot`, `skipper`, `ayush`, `pipkin` and `bramble`.
 
@@ -94,7 +93,7 @@ All events bubble across shadow boundaries. Read their data from `event.detail`.
 | Event | Detail |
 | --- | --- |
 | `moss-ready` | `{ pet, variant, src }` with an empty `src` for live pets |
-| `moss-error` | `{ pet, variant, src, message }` for invalid selections or sheet errors |
+| `moss-error` | `{ pet, variant, src, message }` for invalid selections |
 | `moss-action` | `{ action }` when a reaction starts |
 | `moss-yarn` | `{ event }` with `'grab'`, `'throw'`, `'bat'` or `'rest'` |
 
@@ -102,6 +101,6 @@ All events bubble across shadow boundaries. Read their data from `event.detail`.
 
 Run `npm test` with a modern Node.js installation. Run `npm pack --dry-run` to inspect the distributable. The JavaScript and type declarations need no build step.
 
-Each WebP sheet is an 8 × 8 grid with 192 px cells. The rows are idle, walk, run, pat, wave, sleep, dizzy and dance.
+`art/companions.js` maps every identifier to its drawing function. Each receives a continuous pose from `art/motion.js`. Tests check the paths at successive 120 Hz samples in both styles. The Windows build uses the same drawing functions with native path rendering.
 
 MIT licensed. Keep the [license notice](LICENSE) with redistributed copies.
